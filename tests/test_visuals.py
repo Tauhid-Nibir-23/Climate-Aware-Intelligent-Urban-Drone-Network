@@ -70,7 +70,7 @@ def test_radar_html_includes_declutter_hover_glow_pulse_and_flood_fx(network, de
 
 
 def test_radar_html_includes_extreme_heatwave_sun_shimmer_and_battery_warning(network, default_specs):
-    """Verifies Extreme Heatwave radar includes vignette, rising shimmer, sun+39°C HUD, and heat battery warning."""
+    """Verifies Extreme Heatwave radar includes subtle edge vignette, rising shimmer, 39°C corner HUD, and battery warning."""
     extreme = WEATHER_SCENARIOS["Extreme Monsoon / Heatwave"]
     fleet = [Drone(f"DRONE-{i+1:02d}", default_specs) for i in range(3)]
     sim = DroneDeliverySimulation(
@@ -93,6 +93,6 @@ def test_radar_html_includes_extreme_heatwave_sun_shimmer_and_battery_warning(ne
     )
     assert "EXTREME HEATWAVE • 39°C" in html
     assert "drawHeatwaveEnvironment" in html
-    assert "heatParticles" in html
+    assert "heatShimmers" in html
     assert "const heatwaveMode = true;" in html
-    assert "thermalFlash" in html
+    assert "Rotating Sun Rays" not in html
