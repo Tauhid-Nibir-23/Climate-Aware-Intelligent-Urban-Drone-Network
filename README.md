@@ -76,6 +76,7 @@ python -m src.simulation --help
 python results/run_benchmark_experiments.py
 python results/run_sensitivity_analysis.py
 python results/run_flood_scenario.py
+python results/run_transshipment.py
 python results/run_statistical_tests.py
 ```
 
@@ -83,7 +84,7 @@ python results/run_statistical_tests.py
 
 ## Running Tests
 
-Run the automated `pytest` suite (32 unit and regression tests):
+Run the automated `pytest` suite (36 unit and regression tests):
 
 ```bash
 pytest -q
@@ -146,6 +147,17 @@ Models severe monsoon storm conditions (**`Flood` weather**, `1.570x` multiplier
 | Food Avg Time (min) | `31.96 ± 17.43` | **`16.50 ± 7.18`** | `-15.454` | `0.1044` | `0.1934` |
 | General Avg Time (min) | `34.77 ± 17.18` | `33.31 ± 17.44` | `-1.458` | `0.8523` | `0.8457` |
 
+### Inventory & Lateral Transshipment (`results/transshipment.csv` & `results/transshipment_summary.csv`, $n = 10$ Seeds, Mean ± 95% CI)
+
+Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per category at each of the `10` delivery nodes; `30` orders @ `6.0/hr`, Moderate Summer `1.18x`) with **Transshipment OFF** vs. **Transshipment ON** (return-leg backhaul pickups + nearest-node lateral fetches):
+
+| Dispatcher | Mode | Fulfilled Order (%) | Extra Energy vs OFF (Wh) | Avg Delay (min) | Extra Delay vs OFF (min) | Backhaul Pickups | Lateral Fetches | Reserve Violations |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| FCFS | OFF | `40.00 ± 0.00` | `0.00 ± 0.00` | `5.33 ± 0.73` | `0.00 ± 0.00` | `0.00` | `0.00` | `0.80 ± 0.45` |
+| FCFS | **ON** | `100.00 ± 0.00` | `+781.63 ± 52.16` | `5.33 ± 0.53` | `-0.01 ± 0.52` | `22.70 ± 0.59` | `0.40 ± 0.50` | `2.00 ± 1.01` |
+| BAPA | OFF | `40.00 ± 0.00` | `0.00 ± 0.00` | `5.41 ± 0.86` | `0.00 ± 0.00` | `0.00` | `0.00` | **`0.00 ± 0.00`** |
+| BAPA | **ON** | **`100.00 ± 0.00`** | `+782.10 ± 51.58` | `5.49 ± 0.65` | `+0.09 ± 0.69` | `22.30 ± 0.90` | `0.70 ± 0.76` | **`0.00 ± 0.00`** |
+
 ---
 
 ## Project Structure
@@ -170,7 +182,8 @@ Models severe monsoon storm conditions (**`Flood` weather**, `1.570x` multiplier
 │   ├── config.py                      # DroneSpecs physical constants & WeatherScenario definitions
 │   ├── models.py                      # Drone, Battery, DeliveryRequest, and DroneStatus models
 │   ├── network.py                     # Haversine distance calculator & NetworkX air corridor graph
-│   ├── generator.py                   # Reproducible Poisson order stream generator
+│   ├── generator.py                   # Reproducible Poisson & batched flood order generators
+│   ├── inventory.py                   # Per-node inventory, nearest-donor & backhaul manager
 │   ├── algorithms.py                  # FCFSDispatcher vs. BatteryAwareDispatcher (BAPA)
 │   ├── simulation.py                  # SimPy DES engine + headless CLI (`python -m src.simulation`)
 │   ├── map_view.py                    # Folium Leaflet map builder (OSM, Esri Satellite, Topo)
@@ -184,11 +197,13 @@ Models severe monsoon storm conditions (**`Flood` weather**, `1.570x` multiplier
 │   ├── test_drone.py                  # Drone entity state & telemetry tests
 │   ├── test_metrics.py                # Summary metric calculation & mutual exclusivity tests
 │   ├── test_simulation.py             # End-to-end DES, return-failure regression & seed tests
-│   └── test_flood.py                  # Flood weather multiplier, 30-min batching & priority tests
+│   ├── test_flood.py                  # Flood weather multiplier, 30-min batching & priority tests
+│   └── test_transshipment.py          # Node inventory, lateral fetch & backhaul pickup tests
 ├── results/
 │   ├── run_benchmark_experiments.py   # Multi-seed paired experiment runner
 │   ├── run_sensitivity_analysis.py    # 10-seed sensitivity sweeps (fleet, bays, arrival rate) + charts
 │   ├── run_flood_scenario.py          # Flood relief paired benchmark (30-min batches + priority)
+│   ├── run_transshipment.py           # Transshipment ON vs OFF paired benchmark (backhaul + lateral)
 │   ├── run_statistical_tests.py       # Paired t-test & Wilcoxon signed-rank analysis
 │   ├── stats_utils.py                 # Student-t, 95% CI, and Wilcoxon statistical helpers
 │   ├── benchmark_per_seed.csv         # 60 per-seed simulation records
@@ -197,6 +212,8 @@ Models severe monsoon storm conditions (**`Flood` weather**, `1.570x` multiplier
 │   ├── sensitivity_summary.csv        # Aggregated sensitivity metrics (mean, std, 95% CI)
 │   ├── flood_scenario.csv             # 20 paired flood relief runs (10 seeds, FCFS vs BAPA+Priority)
 │   ├── flood_scenario_summary.csv     # Aggregated flood relief metrics & paired significance
+│   ├── transshipment.csv              # 40 transshipment ON vs OFF paired runs (10 seeds)
+│   ├── transshipment_summary.csv      # Aggregated transshipment metrics & paired significance
 │   ├── sensitivity_analysis.png       # Multi-panel sensitivity chart (±95% CI)
 │   ├── sensitivity_analysis.svg       # Vector source of sensitivity chart
 │   ├── SENSITIVITY_ANALYSIS.md        # Formatted sensitivity tables & paired tests

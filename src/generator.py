@@ -5,7 +5,7 @@ Simulates realistic medical and emergency package arrivals using a Poisson proce
 from __future__ import annotations
 import math
 import random
-from typing import List, Sequence, Tuple
+from typing import List, Optional, Sequence, Tuple
 from src.models import DeliveryRequest
 from src.network import DumkiNetwork
 
@@ -58,17 +58,17 @@ def generate_flood_relief_requests(
     arrival_rate_per_hour: float = 8.0,
     min_weight_kg: float = 0.5,
     max_weight_kg: float = 2.5,
-    batch_interval_min: float = 30.0,
+    batch_interval_min: Optional[float] = 30.0,
     categories: Sequence[str] = FLOOD_CATEGORIES,
     category_weights: Sequence[float] = FLOOD_CATEGORY_WEIGHTS,
     random_seed: int = 42,
 ) -> List[DeliveryRequest]:
     """
-    Generates flood-relief delivery requests with priority categories
-    (medicine > food > general) buffered into discrete network-outage
-    communication batches every `batch_interval_min` minutes.
+    Generates categorized delivery requests (medicine > food > general).
+    When `batch_interval_min` is set (default 30.0), buffers requests into periodic
+    network-outage communication batches; when None, uses continuous Poisson arrivals.
     """
-    if batch_interval_min <= 0:
+    if batch_interval_min is not None and batch_interval_min <= 0:
         raise ValueError("batch_interval_min must be positive.")
 
     rng = random.Random(random_seed)
@@ -82,8 +82,10 @@ def generate_flood_relief_requests(
         inter_arrival = rng.expovariate(1.0 / mean_interval_min)
         raw_time_min += inter_arrival
 
-        # Network outage buffers requests until the next periodic sync window
-        batched_arrival_min = math.ceil(max(1e-9, raw_time_min) / batch_interval_min) * batch_interval_min
+        if batch_interval_min is not None:
+            arrival_min = math.ceil(max(1e-9, raw_time_min) / batch_interval_min) * batch_interval_min
+        else:
+            arrival_min = raw_time_min
         destination = rng.choice(delivery_node_ids)
         weight = round(rng.uniform(min_weight_kg, max_weight_kg), 2)
         category = rng.choices(categories, weights=category_weights, k=1)[0]
@@ -91,9 +93,9 @@ def generate_flood_relief_requests(
         req = DeliveryRequest(
             request_id=f"REQ-{i+1:03d}",
             destination_node=destination,
-            arrival_time_min=round(batched_arrival_min, 2),
+            arrival_time_min=round(arrival_min, 2),
             package_weight_kg=weight,
-            urgency_deadline_min=round(batched_arrival_min + rng.uniform(45.0, 90.0), 2),
+            urgency_deadline_min=round(arrival_min + rng.uniform(45.0, 90.0), 2),
             category=category,
         )
         requests.append(req)
