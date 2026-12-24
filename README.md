@@ -1,8 +1,15 @@
 # Climate-Aware Intelligent Urban Drone Network
 
+[![Tests](https://github.com/Tauhid-Nibir-23/Climate-Aware-Intelligent-Urban-Drone-Network/actions/workflows/tests.yml/badge.svg)](https://github.com/Tauhid-Nibir-23/Climate-Aware-Intelligent-Urban-Drone-Network/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **An Integrated Simulation Framework for Battery-Aware Multi-Drone Delivery Optimization**  
 *Case Study: Dumki Upazila, Patuakhali, Bangladesh*  
 *Course: Simulation and Modeling*
+
+- Literature & Background: [Related Work](docs/RELATED_WORK.md)
+- Experimental & Statistical Analysis: [Experimental Analysis](results/EXPERIMENTAL_ANALYSIS.md)
+- Parameter Sensitivity (10 seeds, Mean ± 95% CI): [Sensitivity Analysis](results/SENSITIVITY_ANALYSIS.md)
 
 ---
 
@@ -60,10 +67,12 @@ python -m src.simulation --seed 42 --policy bapa --weather extreme --fleet-size 
 python -m src.simulation --help
 ```
 
-### Reproduce Multi-Seed Benchmarks
+### Reproduce Benchmarks, Sensitivity Sweeps & Statistical Tests
 
 ```bash
 python results/run_benchmark_experiments.py
+python results/run_sensitivity_analysis.py
+python results/run_statistical_tests.py
 ```
 
 ---
@@ -158,9 +167,20 @@ Results below are sourced directly from [`results/benchmark_aggregated.csv`](res
 │   └── test_simulation.py             # End-to-end DES, return-failure regression & seed tests
 ├── results/
 │   ├── run_benchmark_experiments.py   # Multi-seed paired experiment runner
+│   ├── run_sensitivity_analysis.py    # 10-seed sensitivity sweeps (fleet, bays, arrival rate) + charts
+│   ├── run_statistical_tests.py       # Paired t-test & Wilcoxon signed-rank analysis
+│   ├── stats_utils.py                 # Student-t, 95% CI, and Wilcoxon statistical helpers
 │   ├── benchmark_per_seed.csv         # 60 per-seed simulation records
 │   ├── benchmark_aggregated.csv       # 12 aggregated (mean/std) summary rows
-│   └── EXPERIMENTAL_ANALYSIS.md       # Detailed experimental analysis & limitations
+│   ├── sensitivity_per_seed.csv       # 340 sensitivity sweep records (10 seeds/config)
+│   ├── sensitivity_summary.csv        # Aggregated sensitivity metrics (mean, std, 95% CI)
+│   ├── sensitivity_analysis.png       # Multi-panel sensitivity chart (±95% CI)
+│   ├── sensitivity_analysis.svg       # Vector source of sensitivity chart
+│   ├── SENSITIVITY_ANALYSIS.md        # Formatted sensitivity tables & paired tests
+│   └── EXPERIMENTAL_ANALYSIS.md       # Experimental analysis, limitations & significance tests
+├── docs/
+│   └── RELATED_WORK.md                # Literature links (Zipline, battery-aware dispatch, M/M/c)
+├── LICENSE                            # MIT License
 ├── assets/.gitkeep                    # Assets directory placeholder
 ├── archive_legacy_heat_explorer/      # Archived legacy prototype (isolated from active code)
 └── PROJECT_REPORT.md / VIVA_PREP.md / PRESENTATION_OUTLINE.md / AUDIT_REPORT.md / FINAL_REVIEW_REPORT.md / PHASE_7_4_CHANGELOG.md

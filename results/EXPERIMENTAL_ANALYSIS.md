@@ -105,3 +105,65 @@ Two operational regimes are evaluated across **Temperate** ($1.060\times$), **Mo
 2. **No Order Expiration Timeout:** Pending orders do not currently expire when `env.now > urgency_deadline_min`, meaning delayed orders under depleted FCFS fleets (e.g., Seed `303` turnaround `72.90 min`) still count as delivered rather than expired.
 3. **Single-Depot Star Topology:** Because all idle drones wait at `DEPOT-PSTU`, FCFS acts as an index-ordered (`DRONE-01` first) greedy policy rather than spatial nearest-drone routing.
 4. **Synthetic Demand & Simplified Physics:** Order arrivals follow a stationary homogeneous Poisson process, air corridors are direct Haversine segments without wind-vector directionality (outbound vs. return headwind/tailwind asymmetry is simplified as a uniform penalty), and battery discharge/charging are linear in power.
+---
+
+## 5. Statistical Significance Analysis (Paired $t$-Test & Wilcoxon Signed-Rank)
+
+Generated from [`results/benchmark_per_seed.csv`](benchmark_per_seed.csv) via [`results/run_statistical_tests.py`](run_statistical_tests.py). Every comparison pairs **FCFS** and **BAPA** on the exact same `(regime, weather, seed)` demand stream ($\Delta = \text{BAPA} - \text{FCFS}$). Note that within a single `(regime, weather)` cell ($n = 5$ seeds), the minimum attainable exact two-sided Wilcoxon $p$-value is $2 \times 0.5^5 = 0.0625$; pooling across paired weather scenarios ($n = 15$ per regime, $n = 30$ overall) provides higher statistical power while preserving strict pairwise matching.
+
+### 5.1 Pooled Paired Tests ($n = 15$ per Regime, $n = 30$ Overall)
+
+| Scope | Metric | $n$ | FCFS Mean | BAPA Mean | $\Delta$ (BAPA − FCFS) | Paired $t$ | $t$-test $p$ | Wilcoxon $W$ | Wilcoxon $p$ | Significant ($\alpha=0.05$) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Pooled Standard_Default (n=15) | Mission Success (%) | 15 | 99.47 | 100.00 | +0.533 | 1.468 | 0.1643 | 0.0 | 0.5000 | No |
+| Pooled Standard_Default (n=15) | Delivery Success (%) | 15 | 100.00 | 100.00 | +0.000 | N/A | N/A | N/A | N/A | No (identical) |
+| Pooled Standard_Default (n=15) | Return-Leg Failures | 15 | 0.13 | 0.00 | -0.133 | -1.468 | 0.1643 | 0.0 | 0.5000 | No |
+| Pooled Standard_Default (n=15) | Reserve Violations | 15 | 1.13 | 0.00 | -1.133 | -3.697 | 0.0024 | 0.0 | 0.0020 | Yes (both) |
+| Pooled Standard_Default (n=15) | Avg Delivery Time (min) | 15 | 5.14 | 4.95 | -0.187 | -1.039 | 0.3165 | 15.5 | 0.4414 | No |
+| Pooled Standard_Default (n=15) | Charging Wait (min) | 15 | 12.55 | 8.37 | -4.182 | -1.540 | 0.1457 | 9.0 | 0.2500 | No |
+| Pooled High_Load_Stress (n=15) | Mission Success (%) | 15 | 96.75 | 99.23 | +2.480 | 1.631 | 0.1251 | 0.0 | 0.0625 | No |
+| Pooled High_Load_Stress (n=15) | Delivery Success (%) | 15 | 98.47 | 99.23 | +0.760 | 0.771 | 0.4537 | 1.0 | 1.0000 | No |
+| Pooled High_Load_Stress (n=15) | Return-Leg Failures | 15 | 0.60 | 0.00 | -0.600 | -2.553 | 0.0230 | 0.0 | 0.0312 | Yes (both) |
+| Pooled High_Load_Stress (n=15) | Reserve Violations | 15 | 3.07 | 0.00 | -3.067 | -7.519 | 2.80e-06 | 0.0 | 1.22e-04 | Yes (both) |
+| Pooled High_Load_Stress (n=15) | Avg Delivery Time (min) | 15 | 19.79 | 16.00 | -3.789 | -1.080 | 0.2983 | 41.0 | 0.3028 | No |
+| Pooled High_Load_Stress (n=15) | Charging Wait (min) | 15 | 14.44 | 11.90 | -2.546 | -0.785 | 0.4458 | 39.0 | 0.4263 | No |
+| Pooled All Benchmark Runs (n=30) | Mission Success (%) | 30 | 98.11 | 99.62 | +1.507 | 1.910 | 0.0661 | 0.0 | 0.0156 | Yes (one test) |
+| Pooled All Benchmark Runs (n=30) | Delivery Success (%) | 30 | 99.24 | 99.62 | +0.380 | 0.776 | 0.4440 | 1.0 | 1.0000 | No |
+| Pooled All Benchmark Runs (n=30) | Return-Leg Failures | 30 | 0.37 | 0.00 | -0.367 | -2.796 | 0.0091 | 0.0 | 0.0078 | Yes (both) |
+| Pooled All Benchmark Runs (n=30) | Reserve Violations | 30 | 2.10 | 0.00 | -2.100 | -6.811 | 1.77e-07 | 0.0 | 1.73e-05 | Yes (both) |
+| Pooled All Benchmark Runs (n=30) | Avg Delivery Time (min) | 30 | 12.46 | 10.48 | -1.988 | -1.131 | 0.2673 | 104.5 | 0.1985 | No |
+| Pooled All Benchmark Runs (n=30) | Charging Wait (min) | 30 | 13.50 | 10.13 | -3.364 | -1.614 | 0.1174 | 79.0 | 0.1270 | No |
+
+### 5.2 Per-Condition Paired Tests ($n = 5$ Seeds per Condition)
+
+| Condition | Metric | FCFS Mean | BAPA Mean | $\Delta$ (BAPA − FCFS) | Paired $t$ ($df=4$) | $t$-test $p$ | Wilcoxon $W$ | Wilcoxon $p$ ($n_{\neq 0}$) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Standard_Default | Temperate | Mission Success (%) | 100.00 | 100.00 | +0.000 | N/A | N/A | N/A | N/A (0) |
+| Standard_Default | Temperate | Reserve Violations | 0.60 | 0.00 | -0.600 | -1.500 | 0.2080 | 0.0 | 0.5000 (2) |
+| Standard_Default | Temperate | Avg Delivery Time (min) | 5.10 | 4.59 | -0.512 | -1.344 | 0.2502 | 1.5 | 0.3750 (4) |
+| Standard_Default | Temperate | Charging Wait (min) | 6.92 | 3.75 | -3.168 | -1.027 | 0.3623 | 0.0 | 0.5000 (2) |
+| Standard_Default | Moderate Summer | Mission Success (%) | 100.00 | 100.00 | +0.000 | N/A | N/A | N/A | N/A (0) |
+| Standard_Default | Moderate Summer | Reserve Violations | 1.20 | 0.00 | -1.200 | -2.449 | 0.0705 | 0.0 | 0.1250 (4) |
+| Standard_Default | Moderate Summer | Avg Delivery Time (min) | 4.87 | 4.85 | -0.024 | -0.118 | 0.9119 | 3.0 | 1.0000 (3) |
+| Standard_Default | Moderate Summer | Charging Wait (min) | 10.66 | 3.62 | -7.038 | -1.528 | 0.2013 | 0.0 | 0.5000 (2) |
+| Standard_Default | Extreme Heatwave | Mission Success (%) | 98.40 | 100.00 | +1.600 | 1.633 | 0.1778 | 0.0 | 0.5000 (2) |
+| Standard_Default | Extreme Heatwave | Reserve Violations | 1.60 | 0.00 | -1.600 | -2.359 | 0.0777 | 0.0 | 0.1250 (4) |
+| Standard_Default | Extreme Heatwave | Avg Delivery Time (min) | 5.45 | 5.42 | -0.024 | -0.072 | 0.9464 | 1.0 | 1.0000 (2) |
+| Standard_Default | Extreme Heatwave | Charging Wait (min) | 20.08 | 17.74 | -2.340 | -0.355 | 0.7407 | 5.0 | 1.0000 (4) |
+| High_Load_Stress | Temperate | Mission Success (%) | 100.00 | 100.00 | +0.000 | N/A | N/A | N/A | N/A (0) |
+| High_Load_Stress | Temperate | Reserve Violations | 2.80 | 0.00 | -2.800 | -3.255 | 0.0312 | 0.0 | 0.0625 (5) |
+| High_Load_Stress | Temperate | Avg Delivery Time (min) | 13.13 | 13.54 | +0.412 | 0.565 | 0.6020 | 4.0 | 0.4375 (5) |
+| High_Load_Stress | Temperate | Charging Wait (min) | 12.35 | 12.54 | +0.190 | 0.043 | 0.9677 | 7.0 | 1.0000 (5) |
+| High_Load_Stress | Moderate Summer | Mission Success (%) | 99.42 | 100.00 | +0.580 | 1.000 | 0.3739 | 0.0 | 1.0000 (1) |
+| High_Load_Stress | Moderate Summer | Reserve Violations | 2.60 | 0.00 | -2.600 | -3.200 | 0.0329 | 0.0 | 0.1250 (4) |
+| High_Load_Stress | Moderate Summer | Avg Delivery Time (min) | 15.79 | 15.33 | -0.466 | -0.609 | 0.5752 | 5.0 | 0.6250 (5) |
+| High_Load_Stress | Moderate Summer | Charging Wait (min) | 19.56 | 11.93 | -7.636 | -1.545 | 0.1972 | 3.0 | 0.3125 (5) |
+| High_Load_Stress | Extreme Heatwave | Mission Success (%) | 90.84 | 97.70 | +6.860 | 1.679 | 0.1684 | 0.0 | 0.1250 (4) |
+| High_Load_Stress | Extreme Heatwave | Reserve Violations | 3.80 | 0.00 | -3.800 | -10.156 | 5.29e-04 | 0.0 | 0.0625 (5) |
+| High_Load_Stress | Extreme Heatwave | Avg Delivery Time (min) | 30.44 | 19.13 | -11.312 | -1.095 | 0.3350 | 4.0 | 0.4375 (5) |
+| High_Load_Stress | Extreme Heatwave | Charging Wait (min) | 11.41 | 11.22 | -0.192 | -0.025 | 0.9809 | 5.0 | 1.0000 (4) |
+
+### 5.3 Interpretation of Statistical Findings
+- **Battery Safety & Return-Leg Reliability (`reserve_violations`, `return_leg_failures`):** Across all $n = 30$ paired benchmark runs, BAPA achieves statistically significant reductions in battery safety-reserve violations ($\Delta = -2.100$, paired $t = -6.811$, $p = 1.77e-07$; Wilcoxon $W = 0.0$, $p = 1.73e-05$) and return-leg failures ($\Delta = -0.367$, paired $t = -2.796$, $p = 0.0091$; Wilcoxon $W = 0.0$, $p = 0.0078$) at $\alpha = 0.05$.
+- **Round-Trip Mission Success (`mission_success_rate_pct`):** Pooled across all 30 paired runs ($\Delta = +1.507\%$), the non-parametric Wilcoxon signed-rank test finds a statistically significant improvement ($W = 0.0$, $p = 0.0156$, $n_{\neq 0} = 7$ all favoring BAPA), whereas the parametric paired $t$-test is borderline ($t = 1.910$, $p = 0.0661$) due to zero-variance ceiling effects in temperate conditions.
+- **Delivery Success, Turnaround Time & Charging Wait:** Pooled differences in customer delivery success ($\Delta = +0.380\%$, $t$-test $p = 0.4440$, Wilcoxon $p = 1.0000$), average delivery turnaround ($\Delta = -1.988\text{ min}$, $t$-test $p = 0.2673$, Wilcoxon $p = 0.1985$), and charging queue wait ($\Delta = -3.364\text{ min}$, $t$-test $p = 0.1174$, Wilcoxon $p = 0.1270$) are not statistically significant at $\alpha = 0.05$ on this 5-seed-per-condition sample, consistent with `Standard_Default` saturation and high tail variance under `Extreme Heatwave`.
