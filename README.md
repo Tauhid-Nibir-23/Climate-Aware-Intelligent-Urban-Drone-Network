@@ -7,6 +7,8 @@
 *Case Study: Dumki Upazila, Patuakhali, Bangladesh*  
 *Course: Simulation and Modeling*
 
+- Paper Report: [Paper Report](docs/PAPER_REPORT.md)
+- Research Gap Analysis: [Research Gap Analysis](docs/RESEARCH_GAP.md)
 - Literature & Background: [Related Work](docs/RELATED_WORK.md)
 - Experimental & Statistical Analysis: [Experimental Analysis](results/EXPERIMENTAL_ANALYSIS.md)
 - Parameter Sensitivity (10 seeds, Mean ± 95% CI): [Sensitivity Analysis](results/SENSITIVITY_ANALYSIS.md)
@@ -220,9 +222,18 @@ Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per categ
 │   ├── SENSITIVITY_ANALYSIS.md        # Formatted sensitivity tables & paired tests
 │   └── EXPERIMENTAL_ANALYSIS.md       # Experimental analysis, limitations & significance tests
 ├── docs/
-│   └── RELATED_WORK.md                # Literature links (Zipline, battery-aware dispatch, M/M/c)
+│   ├── PAPER_REPORT.md                # Paper-style research manuscript summary
+│   ├── RELATED_WORK.md                # Literature links (Zipline, battery-aware dispatch, M/M/c)
+│   └── RESEARCH_GAP.md                # Detailed literature & research gap analysis
 ├── LICENSE                            # MIT License
-├── assets/.gitkeep                    # Assets directory placeholder
+├── assets/
+│   ├── screenshot_radar.png           # 2D Live Mission Radar (Temperate)
+│   ├── screenshot_flood_radar.png     # 2D Radar in Flood Relief Mode
+│   ├── screenshot_map_satellite.png   # Default Esri Satellite map over PSTU & Dumki
+│   ├── screenshot_benchmark.png       # Head-to-head benchmark KPI cards & charts
+│   ├── screenshot_benchmark_telemetry.png # Benchmark table & individual drone telemetry
+│   ├── screenshot_event_logs.png      # Chronological discrete-event logs (30-min batches)
+│   └── screenshot_architecture.png    # System architecture & mathematical formulation tab
 ├── archive_legacy_heat_explorer/      # Archived legacy prototype (isolated from active code)
 └── PROJECT_REPORT.md / VIVA_PREP.md / PRESENTATION_OUTLINE.md / AUDIT_REPORT.md / FINAL_REVIEW_REPORT.md / PHASE_7_4_CHANGELOG.md
 ```
@@ -231,11 +242,16 @@ Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per categ
 
 ## Dashboard Screenshots
 
-> *Placeholders reserved for local UI captures after running `.venv/bin/python -m streamlit run app.py` and saving images into `assets/`.*
+### 2D Live Mission Radar (Temperate)
+![2D Live Mission Radar](assets/screenshot_radar.png)
 
-| View | Planned Asset Path | Description |
-| :--- | :--- | :--- |
-| **2D Live Mission Radar** | `assets/screenshot_radar.png` | Decluttered PSTU/Dumki radar with glowing drone trails, delivery shockwaves, and hover tooltips |
-| **Flood Relief Radar Mode** | `assets/screenshot_flood_radar.png` | Monsoon rain streaks, blue floodwater overlay, and red medicine-priority node pulses |
-| **Interactive Satellite Map** | `assets/screenshot_map_satellite.png` | Default Esri Satellite view over PSTU & Dumki with air corridors and smooth layer control |
-| **Head-to-Head Benchmark** | `assets/screenshot_benchmark.png` | FCFS vs. BAPA delivery/mission success charts and fleet telemetry table |
+### Flood Relief Radar Mode (Rain, Blue Water Overlay & Red Medicine Pulse)
+![Flood Relief Radar Mode](assets/screenshot_flood_radar.png)
+
+### Interactive Satellite Map (PSTU & Dumki Air Corridors)
+![Interactive Satellite Map](assets/screenshot_map_satellite.png)
+
+### Head-to-Head Benchmark (FCFS vs. BAPA)
+![Head-to-Head Benchmark](assets/screenshot_benchmark.png)
+
+Additional captures: [Benchmark Fleet Telemetry](assets/screenshot_benchmark_telemetry.png) · [Discrete-Event Logs](assets/screenshot_event_logs.png) · [Architecture & Viva Prep](assets/screenshot_architecture.png)
