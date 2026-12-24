@@ -177,9 +177,38 @@ In `get_summary_metrics()`, fleet flight utilization is total flight minutes sum
 
 ### Q31. How did you verify that your simulation code is bug-free?
 **Answer:**  
-We conducted a full code audit (`AUDIT_REPORT.md`), fixed two critical bugs (the same-tick dispatch concurrency lock and return-leg failure accounting), and wrote **29 automated unit and regression tests** across 8 test modules using `pytest` (`test_drone.py`, `test_battery.py`, `test_dispatch.py`, `test_algorithms.py`, `test_charging.py`, `test_simulation.py`, `test_metrics.py`), all passing $100\%$.
+We conducted a full code audit (`AUDIT_REPORT.md`), fixed two critical bugs (the same-tick dispatch concurrency lock and return-leg failure accounting), and wrote **38 automated unit and regression tests** across 10 test modules using `pytest` (`test_drone.py`, `test_battery.py`, `test_dispatch.py`, `test_algorithms.py`, `test_charging.py`, `test_simulation.py`, `test_metrics.py`, `test_flood.py`, `test_transshipment.py`, `test_visuals.py`), all passing $100\%$.
 
 ### Q32. What are the main limitations of your current simulation, and how would you extend it in the future?
 **Answer:**  
 - **Current limitations:** Direct Haversine flight paths without obstacle/no-fly-zone avoidance; pending orders do not expire after `urgency_deadline_min`; wind is modeled as a uniform scalar penalty rather than directional headwind/tailwind vectors; linear battery discharge/charging instead of non-linear LiPo CC-CV curves; and eased visual movement on the 2D canvas radar.  
 - **Future work:** Add multi-hop Dijkstra/$A^*$ obstacle avoidance, Earliest-Deadline-First (EDF) urgency expiration, directional 2D wind vectors, and partial opportunity charging at the hub.
+
+---
+
+## Section H: Flood Relief, Lateral Transshipment & Statistical Testing
+
+### Q33. How does the Flood Relief scenario modify weather physics and arrival dynamics?
+**Answer:**  
+In `src/config.py`, the `"Flood Relief (Monsoon Storm)"` scenario adds a precipitation penalty ($\rho_{\text{rain}} = 0.18$) alongside $30^\circ\text{C}$ temperature and $12\text{ m/s}$ headwind, giving the highest climate multiplier ($\kappa_{\text{flood}} = 1.570\times$ vs. $1.405\times$ Extreme Heatwave). In `src/generator.py`, cellular/network outages are modeled by buffering raw Poisson arrivals into $30\text{-minute}$ synchronization batches:
+$$t_{\text{batch}} = \left\lceil \frac{\max(\epsilon, t_{\text{raw}})}{30.0} \right\rceil \times 30.0$$
+
+### Q34. Why does BAPA + Priority outperform FCFS so strongly in the Flood Relief scenario?
+**Answer:**  
+Across $n = 10$ paired seeds in `results/flood_scenario_summary.csv`, **BAPA + Priority** achieved **$96.25\% \pm 5.61\%$** round-trip mission success with **$0.00$ lost drones**, whereas **FCFS** dropped to **$77.00\% \pm 15.10\%$** mission success ($p = 0.0291$ $t$-test, $p = 0.0117$ Wilcoxon) and lost **$3.30 \pm 0.59$ out of $4$ drones** on average to return-leg exhaustion. Furthermore, prioritizing `medicine > food > general` inside each 30-min batch delivered **$100.00\%$ of medicine orders** in **$8.76 \pm 2.59\text{ min}$**, compared with $90.10\%$ in $30.76 \pm 21.77\text{ min}$ under FCFS ($p = 0.0402$ $t$-test, $p = 0.0137$ Wilcoxon).
+
+### Q35. How does lateral transshipment work when hub inventory runs out?
+**Answer:**  
+In `src/inventory.py` (`InventoryManager`), `DEPOT-PSTU` and all $10$ delivery nodes start with per-category stock (`medicine`, `food`, `general`). When hub stock for a needed category reaches $0$ and Transshipment is **ON**, the dispatcher finds the nearest donor node $j^* = \arg\min_{j \neq \text{hub},\, I_{j,c} > 0} d(\text{hub}, j)$, flies empty from the hub to $j^*$, picks up $1$ unit, and flies loaded back to restock the hub. In `results/transshipment_summary.csv` ($n = 10$ seeds), enabling transshipment raised fulfilled orders from **$40.00\% \pm 0.00\%$ (OFF)** to **$100.00\% \pm 0.00\%$ (ON)** (Wilcoxon $p = 0.0020$).
+
+### Q36. What is backhaul pickup, and why did average delay change by only $+0.09\text{ min}$ when Transshipment was turned ON?
+**Answer:**  
+After delivering a package at destination $u$, if hub stock for a low/depleted category is at or below `hub_restock_threshold`, a drone picks up a replenishment unit on its return path (at $u$ directly with zero detour, or via the minimum-detour donor $j^*$ minimizing $d(u, j) + d(j, \text{hub})$) instead of flying back empty. Because BAPA performed **$22.30 \pm 0.90$ proactive backhaul pickups** versus only **$0.70 \pm 0.76$ dedicated lateral fetches**, the hub stayed replenished before most stockouts occurred—limiting extra average delay to **$+0.09 \pm 0.69\text{ min}$** ($5.41 \to 5.49\text{ min}$) at an extra energy cost of **$+782.10 \pm 51.58\text{ Wh}$** for completing all $18$ previously unfulfilled deliveries.
+
+### Q37. Why did `FCFS + Transshipment ON` increase safety-reserve violations ($0.80 \to 2.00$) while `BAPA + Transshipment ON` kept $0.00$?
+**Answer:**  
+Carrying a $1.0\text{ kg}$ backhaul payload (plus any donor detour) increases return-leg energy consumption. In `_try_select_backhaul()` (`src/simulation.py`), **BAPA** checks whether $\text{SoC}_{\text{curr}} - E_{\text{backhaul}} / C_{\text{batt}} \ge \text{SoC}_{\text{reserve}}$ ($0.20$) and skips backhaul if unsafe, preserving **$0.00 \pm 0.00$ reserve violations**. FCFS accepts backhauls without checking battery feasibility, raising reserve violations from $0.80 \pm 0.45$ (OFF) to $2.00 \pm 1.01$ (ON) ($p = 0.0130$ $t$-test, $p = 0.0312$ Wilcoxon).
+
+### Q38. How did you verify statistical significance across your benchmark and sensitivity experiments?
+**Answer:**  
+Using `results/run_statistical_tests.py` and `results/run_sensitivity_analysis.py` ($n = 10$ paired seeds per sweep across fleet size $2\text{--}8$, charging bays $1\text{--}4$, and arrival rate $2\text{--}12\text{ orders/hr}$), we applied both parametric **paired Student-$t$ tests** and non-parametric **two-sided Wilcoxon signed-rank tests** on identical seeded demand streams. Across all $n = 30$ paired benchmark runs, BAPA's reductions in safety-reserve violations ($t = -6.811, p = 1.77\times 10^{-7}$; Wilcoxon $p = 1.73\times 10^{-5}$) and return-leg failures ($t = -2.796, p = 0.0091$; Wilcoxon $p = 0.0078$), as well as the round-trip mission success gain (Wilcoxon $p = 0.0156$), are statistically significant at $\alpha = 0.05$.

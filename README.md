@@ -84,7 +84,7 @@ python results/run_statistical_tests.py
 
 ## Running Tests
 
-Run the automated `pytest` suite (36 unit and regression tests):
+Run the automated `pytest` suite (38 unit and regression tests):
 
 ```bash
 pytest -q
@@ -198,7 +198,8 @@ Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per categ
 │   ├── test_metrics.py                # Summary metric calculation & mutual exclusivity tests
 │   ├── test_simulation.py             # End-to-end DES, return-failure regression & seed tests
 │   ├── test_flood.py                  # Flood weather multiplier, 30-min batching & priority tests
-│   └── test_transshipment.py          # Node inventory, lateral fetch & backhaul pickup tests
+│   ├── test_transshipment.py          # Node inventory, lateral fetch & backhaul pickup tests
+│   └── test_visuals.py                # Satellite map default & radar FX contract tests
 ├── results/
 │   ├── run_benchmark_experiments.py   # Multi-seed paired experiment runner
 │   ├── run_sensitivity_analysis.py    # 10-seed sensitivity sweeps (fleet, bays, arrival rate) + charts
@@ -225,3 +226,16 @@ Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per categ
 ├── archive_legacy_heat_explorer/      # Archived legacy prototype (isolated from active code)
 └── PROJECT_REPORT.md / VIVA_PREP.md / PRESENTATION_OUTLINE.md / AUDIT_REPORT.md / FINAL_REVIEW_REPORT.md / PHASE_7_4_CHANGELOG.md
 ```
+
+---
+
+## Dashboard Screenshots
+
+> *Placeholders reserved for local UI captures after running `.venv/bin/python -m streamlit run app.py` and saving images into `assets/`.*
+
+| View | Planned Asset Path | Description |
+| :--- | :--- | :--- |
+| **2D Live Mission Radar** | `assets/screenshot_radar.png` | Decluttered PSTU/Dumki radar with glowing drone trails, delivery shockwaves, and hover tooltips |
+| **Flood Relief Radar Mode** | `assets/screenshot_flood_radar.png` | Monsoon rain streaks, blue floodwater overlay, and red medicine-priority node pulses |
+| **Interactive Satellite Map** | `assets/screenshot_map_satellite.png` | Default Esri Satellite view over PSTU & Dumki with air corridors and smooth layer control |
+| **Head-to-Head Benchmark** | `assets/screenshot_benchmark.png` | FCFS vs. BAPA delivery/mission success charts and fleet telemetry table |

@@ -77,7 +77,7 @@ Given a central drone hub equipped with $N$ homogeneous multi-rotor drones and $
 - Ten fixed delivery nodes across PSTU Campus and Dumki Upazila loaded from [`data/dumki_nodes.json`](file:///d:/Projects/Simulation/data/dumki_nodes.json) with Haversine corridor distances in [`src/network.py`](file:///d:/Projects/Simulation/src/network.py).
 - Deterministic, seed-reproducible synthetic Poisson order generation in [`src/generator.py`](file:///d:/Projects/Simulation/src/generator.py).
 - Comparative evaluation of `FCFSDispatcher` vs. `BatteryAwareDispatcher` in [`src/algorithms.py`](file:///d:/Projects/Simulation/src/algorithms.py).
-- Automated unit and regression testing (`29` tests in `tests/`) and interactive visualization in [`app.py`](file:///d:/Projects/Simulation/app.py).
+- Automated unit and regression testing (`38` tests across `10` test modules in `tests/`) and interactive visualization in [`app.py`](file:///home/nibir/Nibir/Project/Climate-Aware-Intelligent-Urban-Drone-Network/app.py).
 
 ### Out of Scope (Explicit Non-Claims)
 - **No Physical Hardware or Field Trials:** No physical UAV flights, hardware-in-the-loop tests, or real medical deliveries were conducted.
@@ -387,6 +387,46 @@ All values below are exact outputs saved in [`results/benchmark_aggregated.csv`]
 | `303` | BAPA | 35 (100.0%) | **35 (100.0%)** | 0 | **0** | **0** | **20.76** | 1472.20 | 24.74 |
 | `404` | FCFS | 35 (100.0%) | **34 (97.1%)** | 0 | **1** | 3 | 15.34 | 1361.28 | 0.00 |
 | `404` | BAPA | 34 (97.1%) | **34 (97.1%)** | 1 | **0** | **0** | **12.53** | 1273.94 | 1.13 |
+
+### 13.3 Flood Relief Scenario: Monsoon Storm, Outage Batching & Priority Dispatch (`results/flood_scenario_summary.csv`)
+
+To evaluate emergency response under severe storm conditions and disrupted communications ($n = 10$ paired random seeds: `42, 101, 202, 303, 404, 505, 606, 707, 808, 909`; $N=4$ drones, $c=2$ charging bays, $40$ orders at $\lambda = 8.0\text{ orders/hr}$, `recharge_threshold_soc = 0.35`, $480.0\text{ min}$ horizon), three extensions are formulated:
+
+1. **Flood Climate Multiplier ($\kappa_{\text{flood}}$):** Incorporates heavy monsoon rainfall drag ($\rho_{\text{rain}} = 0.18$) alongside ambient temperature ($T_{\text{ambient}} = 30.0^\circ\text{C}$) and strong gusty headwind ($v_{\text{headwind}} = 12.0\text{ m/s}$):
+   $$\kappa_{\text{climate}} = 1.0 + 0.015 \cdot \max(0, T_{\text{ambient}} - 28.0) + 0.030 \cdot v_{\text{headwind}} + \rho_{\text{rain}} = 1.0 + 0.030 + 0.360 + 0.180 = 1.570\times$$
+2. **Network-Outage Batch Arrivals ($\Delta t_{\text{batch}} = 30.0\text{ min}$):** Communication blackouts buffer raw Poisson order generation timestamps $t_{\text{raw}}$ into discrete periodic transmission windows:
+   $$t_{\text{batch}} = \left\lceil \frac{\max(\epsilon, t_{\text{raw}})}{30.0} \right\rceil \times 30.0$$
+3. **Emergency Category Priority (`medicine > food > general`):** Under priority-enabled BAPA, pending orders are ordered lexicographically by $(\text{priority\_rank}(c_i), \, t_{\text{batch}, i})$ where $\text{priority\_rank}(\text{medicine})=1 < \text{priority\_rank}(\text{food})=2 < \text{priority\_rank}(\text{general})=3$, whereas baseline FCFS dispatches strictly in raw arrival order.
+
+| Metric ($n = 10$ Paired Seeds, Mean $\pm$ 95% CI) | Baseline (`FCFS + Greedy`) | Proposed (`BAPA + Priority`) | $\Delta$ (BAPA − FCFS) | Paired $t$-test $p$ | Wilcoxon $p$ |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Delivery Success Rate (%) | $85.25 \pm 14.14$ | **$96.25 \pm 5.61$** | $+11.000$ | $0.1548$ | $0.0938$ |
+| Round-Trip Mission Success (%) | $77.00 \pm 15.10$ | **$96.25 \pm 5.61$** | $+19.250$ | **$0.0291$** | **$0.0117$** |
+| Lost Drones / Return-Leg Failures | $3.30 \pm 0.59$ | **$0.00 \pm 0.00$** | $-3.300$ | **$4.82\times 10^{-7}$** | **$0.0020$** |
+| Battery Reserve Violations | $7.30 \pm 1.51$ | **$0.00 \pm 0.00$** | $-7.300$ | **$1.69\times 10^{-6}$** | **$0.0020$** |
+| Medicine Delivery Rate (%) | $90.10 \pm 11.20$ | **$100.00 \pm 0.00$** | $+9.903$ | $0.0766$ | $0.0625$ |
+| Medicine Avg Turnaround (min) | $30.76 \pm 21.77$ | **$8.76 \pm 2.59$** | $-21.998$ | **$0.0402$** | **$0.0137$** |
+| Food Avg Turnaround (min) | $31.96 \pm 17.43$ | **$16.50 \pm 7.18$** | $-15.454$ | $0.1044$ | $0.1934$ |
+| General Avg Turnaround (min) | $34.77 \pm 17.18$ | $33.31 \pm 17.44$ | $-1.458$ | $0.8523$ | $0.8457$ |
+| Overall Avg Delivery Time (min) | $32.35 \pm 17.81$ | **$19.98 \pm 6.79$** | $-12.369$ | $0.0992$ | $0.0645$ |
+| Charging Queue Wait (min) | $14.63 \pm 12.75$ | $58.30 \pm 21.82$ | $+43.669$ | $0.0032$ | $0.0098$ |
+
+### 13.4 Inventory & Lateral Transshipment with Backhaul (`results/transshipment_summary.csv`)
+
+Every network node maintains per-category inventory $I_{v, c}$ ($c \in \{\text{medicine}, \text{food}, \text{general}\}$). Under finite hub stock ($I_{\text{hub}} = \{4, 4, 4\}$) and regional node reserves ($I_{v} = \{2, 2, 2\}$ across all $10$ delivery nodes; $30$ orders at $\lambda = 6.0\text{ orders/hr}$, Moderate Summer $\kappa = 1.180\times$, $N=4, c=2$, $n=10$ paired seeds), **Transshipment OFF** blocks orders once $I_{\text{hub}, c} = 0$, whereas **Transshipment ON** combines two replenishment mechanisms:
+
+1. **Nearest-Node Lateral Fetch (Reactive Stockout Recovery):** When $I_{\text{hub}, c} = 0$ and no replenishment is in flight, a drone fetches $m_{\text{unit}} = 1.0\text{ kg}$ from the closest donor node:
+   $$j^* = \arg\min_{j \in \mathcal{V} \setminus \{\text{hub}\},\, I_{j,c} > 0} d(\text{hub}, j)$$
+2. **Return-Leg Backhaul Pickup (Proactive Restocking):** After delivering at destination $u$, when $I_{\text{hub}, c} \le \theta_{\text{restock}} = 1$, the returning drone picks up $1$ unit at $u$ (zero detour) or the minimum-detour donor $j^*_{\text{bh}}$:
+   $$j^*_{\text{bh}} = \begin{cases} u, & \text{if } I_{u, c} > 0 \\ \arg\min_{j \neq \text{hub},\, I_{j,c} > 0} \big[ d(u, j) + d(j, \text{hub}) \big], & \text{otherwise} \end{cases}$$
+   consuming backhaul energy $E_{\text{bh}} = \kappa_{\text{climate}} \big[ P_{\text{base}} T_{\text{leg}}(u, j^*_{\text{bh}}) + (P_{\text{base}} + \alpha m_{\text{unit}}) T_{\text{leg}}(j^*_{\text{bh}}, \text{hub}) \big]$, accepted under BAPA only if $\text{SoC}_{\text{curr}} - E_{\text{bh}} / C_{\text{batt}} \ge \text{SoC}_{\text{reserve}}$.
+
+| Dispatcher | Mode | Fulfilled Order (%) | Extra Energy vs. OFF (Wh) | Avg Delay (min) | Extra Delay vs. OFF (min) | Backhaul Pickups | Lateral Fetches | Reserve Violations |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| FCFS | OFF | $40.00 \pm 0.00$ | $0.00 \pm 0.00$ | $5.33 \pm 0.73$ | $0.00 \pm 0.00$ | $0.00$ | $0.00$ | $0.80 \pm 0.45$ |
+| FCFS | **ON** | $100.00 \pm 0.00$ | $+781.63 \pm 52.16$ | $5.33 \pm 0.53$ | $-0.01 \pm 0.52$ | $22.70 \pm 0.59$ | $0.40 \pm 0.50$ | $2.00 \pm 1.01$ |
+| BAPA | OFF | $40.00 \pm 0.00$ | $0.00 \pm 0.00$ | $5.41 \pm 0.86$ | $0.00 \pm 0.00$ | $0.00$ | $0.00$ | **$0.00 \pm 0.00$** |
+| BAPA | **ON** | **$100.00 \pm 0.00$** | $+782.10 \pm 51.58$ | $5.49 \pm 0.65$ | $+0.09 \pm 0.69$ | $22.30 \pm 0.90$ | $0.70 \pm 0.76$ | **$0.00 \pm 0.00$** |
 
 ---
 
