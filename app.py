@@ -12,7 +12,7 @@ from streamlit_folium import st_folium
 from src.config import WEATHER_SCENARIOS, DroneSpecs
 from src.network import DumkiNetwork
 from src.models import Drone
-from src.generator import generate_synthetic_requests
+from src.generator import generate_synthetic_requests, generate_flood_relief_requests
 from src.algorithms import FCFSDispatcher, BatteryAwareDispatcher
 from src.simulation import DroneDeliverySimulation
 from src.map_view import build_dumki_folium_map
@@ -74,10 +74,12 @@ with st.sidebar:
     st.markdown("### 🌤️ Climate & Weather Scenario")
     weather_key = st.selectbox("Weather Condition", list(WEATHER_SCENARIOS.keys()), index=0)
     weather = WEATHER_SCENARIOS[weather_key]
+    is_flood_mode = weather.name == "Flood"
+    flood_note = "\n\n*Flood Mode:* 30-min outage batches & `medicine > food > general` priority" if is_flood_mode else ""
     st.info(
         f"**{weather.name}** ({weather.ambient_temp_c:.0f} °C, {weather.headwind_mps:.0f} m/s wind)\n\n"
         f"{weather.description}\n\n"
-        f"*Flight Power Multiplier:* **{weather.climate_multiplier:.3f}x**"
+        f"*Flight Power Multiplier:* **{weather.climate_multiplier:.3f}x**{flood_note}"
     )
     
     st.divider()
@@ -94,13 +96,22 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# Generate baseline requests
-base_requests = generate_synthetic_requests(
-    network=network,
-    num_requests=num_requests,
-    arrival_rate_per_hour=arrival_rate,
-    random_seed=int(random_seed)
-)
+# Generate baseline requests (flood mode uses 30-min outage batches + priority categories)
+if is_flood_mode:
+    base_requests = generate_flood_relief_requests(
+        network=network,
+        num_requests=num_requests,
+        arrival_rate_per_hour=arrival_rate,
+        batch_interval_min=30.0,
+        random_seed=int(random_seed)
+    )
+else:
+    base_requests = generate_synthetic_requests(
+        network=network,
+        num_requests=num_requests,
+        arrival_rate_per_hour=arrival_rate,
+        random_seed=int(random_seed)
+    )
 
 def build_fleet(n: int):
     return [Drone(drone_id=f"DRONE-{i+1:02d}", specs=DroneSpecs()) for i in range(n)]
@@ -126,13 +137,21 @@ with tab_radar:
         requests=copy.deepcopy(base_requests),
         dispatcher=BatteryAwareDispatcher(),
         weather=weather,
-        num_charging_bays=charging_bays
+        num_charging_bays=charging_bays,
+        prioritize_by_category=is_flood_mode
     )
     sim_demo.run(max_duration_min=240.0)
     demo_events = sim_demo.events_log
     fleet_ids = [d.drone_id for d in fleet_demo]
 
-    radar_html = generate_radar_theater_html(network, demo_events, fleet_ids)
+    radar_html = generate_radar_theater_html(
+        network,
+        demo_events,
+        fleet_ids,
+        flood_mode=is_flood_mode,
+        weather_name=weather.name,
+        requests=base_requests,
+    )
     components.html(radar_html, height=620)
     
     st.info("💡 **Controls:** Use the Play/Pause button, drag the Timeline slider to scrub through simulated minutes, or speed up playback (1x, 3x, 8x).")
@@ -159,7 +178,13 @@ with tab_map:
 
     # Render Folium Map
     folium_map = build_dumki_folium_map(network, focus_mode=map_focus, show_flight_corridors=show_lines)
-    st_folium(folium_map, width="100%", height=520)
+    st_folium(
+        folium_map,
+        width="100%",
+        height=520,
+        returned_objects=[],
+        key=f"dumki_map_{map_focus}_{show_lines}",
+    )
 
     # Detailed Node Telemetry Table
     st.markdown("#### 📍 Air Corridor Distance & Flight Telemetry from PSTU Central Hub")
@@ -208,7 +233,8 @@ with tab_benchmark:
             requests=copy.deepcopy(base_requests),
             dispatcher=BatteryAwareDispatcher(),
             weather=weather,
-            num_charging_bays=charging_bays
+            num_charging_bays=charging_bays,
+            prioritize_by_category=is_flood_mode
         )
         sim_bapa.run(max_duration_min=480.0)
         metrics_bapa = sim_bapa.get_summary_metrics()

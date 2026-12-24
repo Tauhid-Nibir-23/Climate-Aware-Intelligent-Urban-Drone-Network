@@ -1,11 +1,13 @@
 """
 Interactive Folium Map Builder for Dumki and PSTU Campus Drone Network.
-Provides realistic OpenStreetMap and Satellite tile views with custom markers and flight corridors.
+Provides realistic Satellite, OpenStreetMap, and Topographic tile views with
+clean single-layer switching, custom markers, and air corridors.
 """
 from __future__ import annotations
 import folium
 from folium import plugins
 from src.network import DumkiNetwork
+
 
 def build_dumki_folium_map(
     network: DumkiNetwork,
@@ -14,6 +16,8 @@ def build_dumki_folium_map(
 ) -> folium.Map:
     """
     Creates an interactive Folium Leaflet map with real geographic tiles.
+    Satellite imagery is active by default; alternative base layers start hidden
+    (`show=False`) so tiles never mix or patch over one another during load or switching.
     """
     depot_id = network.get_depot_id()
     depot_info = network.depots[depot_id]
@@ -27,36 +31,64 @@ def build_dumki_folium_map(
         center = [22.4550, 90.3800]
         zoom_start = 13
 
-    # Base Map with multiple switchable tile layers
     m = folium.Map(
         location=center,
         zoom_start=zoom_start,
         tiles=None,
-        control_scale=True
+        control_scale=True,
+        prefer_canvas=True,
+        max_zoom=18,
     )
 
-    # Add Clean Free Tile Layers (No API key needed)
-    folium.TileLayer(
-        tiles="OpenStreetMap",
-        name="🗺️ Street & Building View (OpenStreetMap)",
-        overlay=False,
-        control=True
-    ).add_to(m)
+    # Smooth tile fade and dark canvas backdrop so switching layers never flashes patchy squares
+    smooth_css = folium.Element("""
+    <style>
+        .leaflet-container { background: #0b1622 !important; }
+        .leaflet-tile { transition: opacity 0.22s ease-in-out !important; }
+        .leaflet-control-layers { border-radius: 8px !important; box-shadow: 0 4px 14px rgba(0,0,0,0.35) !important; }
+    </style>
+    """)
+    m.get_root().header.add_child(smooth_css)
 
+    # Default Base Layer: High-Res Satellite (show=True exclusively)
     folium.TileLayer(
         tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
         attr="Esri World Imagery",
         name="🛰️ High-Res Satellite View (Esri)",
         overlay=False,
-        control=True
+        control=True,
+        show=True,
+        max_native_zoom=17,
+        max_zoom=18,
+        update_when_idle=False,
+        keep_buffer=4,
+    ).add_to(m)
+
+    # Alternative Base Layers (show=False prevents concurrent overlapping tile fetches)
+    folium.TileLayer(
+        tiles="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        attr="&copy; OpenStreetMap contributors",
+        name="🗺️ Street & Building View (OpenStreetMap)",
+        overlay=False,
+        control=True,
+        show=False,
+        max_native_zoom=18,
+        max_zoom=18,
+        update_when_idle=False,
+        keep_buffer=4,
     ).add_to(m)
 
     folium.TileLayer(
         tiles="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
-        attr="OpenTopoMap",
+        attr="OpenTopoMap (CC-BY-SA)",
         name="🏔️ Topographic Terrain View",
         overlay=False,
-        control=True
+        control=True,
+        show=False,
+        max_native_zoom=17,
+        max_zoom=18,
+        update_when_idle=False,
+        keep_buffer=4,
     ).add_to(m)
 
     # 1. Add Central Depot (PSTU Command Center)
@@ -70,8 +102,7 @@ def build_dumki_folium_map(
         <span style="background: #e53e3e; color: white; padding: 2px 6px; border-radius: 4px; font-size: 11px;">Primary Drone Depot</span>
     </div>
     """
-    
-    # Pulse circle around depot
+
     folium.Circle(
         location=[depot_lat, depot_lon],
         radius=300,
@@ -108,7 +139,6 @@ def build_dumki_folium_map(
         </div>
         """
 
-        # Custom icon colors based on zone/type
         marker_color = node.get("color", "blue")
         icon_name = node.get("icon", "info-sign")
 
@@ -119,25 +149,22 @@ def build_dumki_folium_map(
             icon=folium.Icon(color=marker_color, icon=icon_name, prefix="fa")
         ).add_to(m)
 
-        # Draw flight corridor polyline
-        line_color = "#3182ce" if is_campus else "#dd6b20"
+        line_color = "#38bdf8" if is_campus else "#f59e0b"
         line_weight = 3 if is_campus else 2
         line_dash = "4, 6"
-
         corridor_popup = f"Corridor PSTU ➔ {node['name']}<br>Distance: {dist_km:.2f} km | Cruising: ~{est_time_min} min"
 
         folium.PolyLine(
             locations=[[depot_lat, depot_lon], [node["lat"], node["lon"]]],
             color=line_color,
             weight=line_weight,
-            opacity=0.85,
+            opacity=0.88,
             dash_array=line_dash,
             tooltip=corridor_popup
         ).add_to(corridor_group)
 
     corridor_group.add_to(m)
 
-    # Add Layer Control and Fullscreen
     folium.LayerControl(position="topright", collapsed=False).add_to(m)
     plugins.Fullscreen(position="topleft").add_to(m)
 
