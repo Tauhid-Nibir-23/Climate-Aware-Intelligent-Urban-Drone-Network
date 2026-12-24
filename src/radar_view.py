@@ -32,10 +32,14 @@ def generate_radar_theater_html(
     flood_mode: bool = False,
     weather_name: str = "Temperate",
     requests: Optional[List[Any]] = None,
+    heatwave_mode: Optional[bool] = None,
+    ambient_temp_c: Optional[float] = None,
 ) -> str:
     """
     Builds a standalone interactive HTML5 / Canvas 2D simulation theater.
     """
+    is_heatwave = heatwave_mode if heatwave_mode is not None else (weather_name == "Extreme Heatwave")
+    temp_c = int(round(ambient_temp_c if ambient_temp_c is not None else (39.0 if is_heatwave else (30.0 if flood_mode else 26.0))))
     depot_id = network.get_depot_id()
     depot_info = network.depots[depot_id]
 
@@ -72,8 +76,28 @@ def generate_radar_theater_html(
     fleet_json = json.dumps(fleet_ids)
     req_cat_json = json.dumps(req_category_map)
     flood_js = "true" if flood_mode else "false"
-    weather_badge = "🌧️ FLOOD RELIEF MODE" if flood_mode else f"🌤️ {weather_name.upper()}"
-    container_border = "#0284c7" if flood_mode else "#1a365d"
+    heat_js = "true" if is_heatwave else "false"
+    if flood_mode:
+        weather_badge = f"🌧️ FLOOD RELIEF MODE • {temp_c}°C"
+        container_border = "#0284c7"
+        container_shadow = "0 8px 32px rgba(56, 189, 248, 0.20)"
+        pill_bg = "rgba(2, 132, 199, 0.35)"
+        pill_color = "#7dd3fc"
+        pill_border = "#38bdf8"
+    elif is_heatwave:
+        weather_badge = f"☀️ EXTREME HEATWAVE • {temp_c}°C"
+        container_border = "#ea580c"
+        container_shadow = "0 8px 36px rgba(249, 115, 22, 0.25)"
+        pill_bg = "rgba(234, 88, 12, 0.38)"
+        pill_color = "#fed7aa"
+        pill_border = "#f97316"
+    else:
+        weather_badge = f"🌤️ {weather_name.upper()} • {temp_c}°C"
+        container_border = "#1a365d"
+        container_shadow = "0 8px 32px rgba(0, 229, 255, 0.12)"
+        pill_bg = "rgba(30, 41, 59, 0.8)"
+        pill_color = "#cbd5e1"
+        pill_border = "#475569"
 
     html_code = f"""
     <!DOCTYPE html>
@@ -87,7 +111,7 @@ def generate_radar_theater_html(
                 position: relative; width: 100%; height: 580px;
                 background: radial-gradient(circle at 50% 50%, #0d1e30 0%, #050c14 100%);
                 border: 1px solid {container_border}; border-radius: 12px;
-                box-shadow: 0 8px 32px rgba(0,229,255,0.12);
+                box-shadow: {container_shadow};
             }}
             canvas {{ width: 100%; height: 100%; display: block; cursor: crosshair; }}
 
@@ -128,9 +152,9 @@ def generate_radar_theater_html(
             .weather-pill {{
                 display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 999px;
                 font-size: 10px; font-weight: 700; letter-spacing: 0.5px;
-                background: {"rgba(2, 132, 199, 0.35)" if flood_mode else "rgba(30, 41, 59, 0.8)"};
-                color: {"#7dd3fc" if flood_mode else "#cbd5e1"};
-                border: 1px solid {"#38bdf8" if flood_mode else "#475569"};
+                background: {pill_bg};
+                color: {pill_color};
+                border: 1px solid {pill_border};
             }}
             #nodeTooltip {{
                 position: absolute; display: none; pointer-events: none; z-index: 20;
@@ -183,6 +207,8 @@ def generate_radar_theater_html(
             const fleetIds = {fleet_json};
             const reqCategories = {req_cat_json};
             const floodMode = {flood_js};
+            const heatwaveMode = {heat_js};
+            const ambientTempC = {temp_c};
 
             let isPlaying = true;
             let simTime = 0.0;
@@ -202,6 +228,17 @@ def generate_radar_theater_html(
                 len: 10 + Math.random() * 14,
                 speed: 7 + Math.random() * 7,
                 alpha: 0.16 + Math.random() * 0.28,
+            }}));
+
+            // Rising heat shimmer particles for Extreme Heatwave mode
+            const heatParticles = Array.from({{ length: 115 }}, () => ({{
+                x: Math.random() * 1400,
+                y: Math.random() * 600,
+                vy: 0.9 + Math.random() * 1.9,
+                size: 1.5 + Math.random() * 2.8,
+                wobble: Math.random() * Math.PI * 2,
+                alpha: 0.20 + Math.random() * 0.42,
+                isHotRed: Math.random() > 0.65,
             }}));
 
             // Flood water low-lying basin polygons (normalized relative coordinates around Dumki rivers/plains)
@@ -457,26 +494,51 @@ def generate_radar_theater_html(
                         ctx.restore();
                     }});
 
-                    // Battery HUD Tag
+                    // Battery HUD Tag + Rapid-Drain Visual Bar (Heat Warning)
                     const socPct = Math.round(this.soc * 100);
-                    const socColor = socPct > 50 ? '#22c55e' : (socPct > 25 ? '#eab308' : '#ef4444');
+                    const inFlight = this.status === 'OUTBOUND' || this.status === 'RETURNING';
+                    const thermalFlash = heatwaveMode && inFlight && (Math.floor(frameTick / 10) % 2 === 0);
 
-                    ctx.fillStyle = 'rgba(5, 12, 20, 0.88)';
-                    ctx.strokeStyle = socColor;
-                    ctx.lineWidth = 1;
+                    let socColor = socPct > 50 ? '#22c55e' : (socPct > 25 ? '#eab308' : '#ef4444');
+                    let badgeBorder = socColor;
+                    if (heatwaveMode) {{
+                        if (socPct <= 45) {{
+                            socColor = '#ef4444';
+                            badgeBorder = thermalFlash ? '#fca5a5' : '#ef4444';
+                        }} else if (socPct <= 75 || inFlight) {{
+                            socColor = thermalFlash ? '#ef4444' : '#f97316';
+                            badgeBorder = '#f97316';
+                        }}
+                    }}
+
+                    ctx.fillStyle = (heatwaveMode && inFlight) ? 'rgba(38, 12, 8, 0.90)' : 'rgba(5, 12, 20, 0.88)';
+                    ctx.strokeStyle = badgeBorder;
+                    ctx.lineWidth = (heatwaveMode && inFlight) ? 1.4 : 1;
                     ctx.beginPath();
-                    ctx.roundRect(-24, -26, 48, 13, 3);
+                    ctx.roundRect(-26, -31, 52, 18, 3);
                     ctx.fill();
                     ctx.stroke();
 
                     ctx.font = 'bold 8px monospace';
-                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillStyle = (heatwaveMode && socPct <= 60) ? '#fecaca' : '#f8fafc';
                     ctx.textAlign = 'center';
-                    let statusIcon = this.status === 'CHARGING' ? '⚡' : (this.status === 'OUTBOUND' ? (this.activeCategory === 'medicine' ? '💊' : '📦') : '🔋');
-                    ctx.fillText(`${{statusIcon}} ${{socPct}}%`, 0, -17);
+                    let statusIcon = this.status === 'CHARGING'
+                        ? '⚡'
+                        : (this.status === 'OUTBOUND'
+                            ? (this.activeCategory === 'medicine' ? '💊' : (heatwaveMode ? '🔥' : '📦'))
+                            : (heatwaveMode && inFlight ? '⚠' : '🔋'));
+                    ctx.fillText(`${{statusIcon}} ${{socPct}}%`, 0, -21);
+
+                    // Segmented Battery Level Bar inside HUD tag
+                    const barW = 42;
+                    const fillW = Math.max(2, Math.round(barW * Math.max(0, Math.min(1, this.soc))));
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+                    ctx.fillRect(-21, -18, barW, 3.5);
+                    ctx.fillStyle = socColor;
+                    ctx.fillRect(-21, -18, fillW, 3.5);
 
                     ctx.font = 'bold 9px sans-serif';
-                    ctx.fillStyle = '#38bdf8';
+                    ctx.fillStyle = heatwaveMode ? '#fdba74' : '#38bdf8';
                     ctx.fillText(this.id, 0, 22);
 
                     ctx.restore();
@@ -589,6 +651,112 @@ def generate_radar_theater_html(
                 ctx.restore();
             }}
 
+            function drawHeatwaveEnvironment() {{
+                if (!heatwaveMode) return;
+
+                ctx.save();
+                const pulse = 0.5 + 0.5 * Math.sin(frameTick * 0.05);
+
+                // 1. Orange / Red Heat Vignette Glow around radar edges
+                const vignette = ctx.createRadialGradient(
+                    canvas.width * 0.5, canvas.height * 0.52, canvas.height * 0.18,
+                    canvas.width * 0.5, canvas.height * 0.52, canvas.width * 0.68
+                );
+                vignette.addColorStop(0, 'rgba(251, 146, 60, 0.05)');
+                vignette.addColorStop(0.55, `rgba(234, 88, 12, ${{(0.14 + pulse * 0.06).toFixed(3)}})`);
+                vignette.addColorStop(1, `rgba(220, 38, 38, ${{(0.34 + pulse * 0.10).toFixed(3)}})`);
+                ctx.fillStyle = vignette;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                // 2. Subtle Wavy Thermal Shimmer Ribbons rising across the map
+                for (let row = 0; row < 5; row++) {{
+                    const baseY = ((canvas.height - ((frameTick * 0.8 + row * 115) % (canvas.height + 60))) + 30);
+                    ctx.beginPath();
+                    for (let x = 0; x <= canvas.width; x += 24) {{
+                        const wy = baseY + Math.sin(x * 0.025 + frameTick * 0.07 + row) * 6;
+                        if (x === 0) ctx.moveTo(x, wy);
+                        else ctx.lineTo(x, wy);
+                    }}
+                    ctx.strokeStyle = 'rgba(251, 146, 60, 0.09)';
+                    ctx.lineWidth = 2.0;
+                    ctx.stroke();
+                }}
+
+                // 3. Rising Heat Shimmer Particles
+                heatParticles.forEach(p => {{
+                    p.y -= p.vy;
+                    p.x += Math.sin(frameTick * 0.07 + p.wobble) * 0.75;
+                    if (p.y < -15) {{
+                        p.y = canvas.height + 10;
+                        p.x = Math.random() * canvas.width;
+                    }}
+                    ctx.fillStyle = p.isHotRed
+                        ? `rgba(239, 68, 68, ${{p.alpha}})`
+                        : `rgba(251, 191, 36, ${{p.alpha}})`;
+                    ctx.shadowBlur = 8;
+                    ctx.shadowColor = p.isHotRed ? '#ef4444' : '#f97316';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }});
+                ctx.shadowBlur = 0;
+
+                // 4. Big Animated Sun Icon + 39°C Temperature HUD (top-right under stats badge)
+                const sunX = canvas.width - 74;
+                const sunY = 122;
+                const coronaR = 26 + pulse * 6;
+
+                const sunGlow = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, coronaR + 18);
+                sunGlow.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+                sunGlow.addColorStop(0.45, 'rgba(249, 115, 22, 0.45)');
+                sunGlow.addColorStop(1, 'rgba(220, 38, 38, 0.0)');
+                ctx.fillStyle = sunGlow;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, coronaR + 18, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Rotating Sun Rays
+                ctx.save();
+                ctx.translate(sunX, sunY);
+                ctx.rotate(frameTick * 0.008);
+                ctx.strokeStyle = '#fb923c';
+                ctx.lineWidth = 2.4;
+                for (let r = 0; r < 12; r++) {{
+                    const ang = (r / 12) * Math.PI * 2;
+                    ctx.beginPath();
+                    ctx.moveTo(Math.cos(ang) * 21, Math.sin(ang) * 21);
+                    ctx.lineTo(Math.cos(ang) * 31, Math.sin(ang) * 31);
+                    ctx.stroke();
+                }}
+                ctx.restore();
+
+                // Sun Core Disc
+                const discGrad = ctx.createRadialGradient(sunX - 4, sunY - 4, 2, sunX, sunY, 18);
+                discGrad.addColorStop(0, '#fef9c3');
+                discGrad.addColorStop(0.6, '#f97316');
+                discGrad.addColorStop(1, '#dc2626');
+                ctx.fillStyle = discGrad;
+                ctx.beginPath();
+                ctx.arc(sunX, sunY, 17, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Temperature Badge Pill beneath Sun
+                ctx.fillStyle = 'rgba(30, 10, 6, 0.88)';
+                ctx.strokeStyle = '#f97316';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.roundRect(sunX - 40, sunY + 34, 80, 22, 6);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.font = 'bold 12px sans-serif';
+                ctx.fillStyle = '#fed7aa';
+                ctx.textAlign = 'center';
+                ctx.fillText(`🔥 ${{ambientTempC}}°C`, sunX, sunY + 49);
+
+                ctx.restore();
+            }}
+
             function updateHoverTooltip(depotPos, nodePosMap) {{
                 let found = null;
                 const dDepot = Math.hypot(mousePos.x - depotPos.x, mousePos.y - depotPos.y);
@@ -647,7 +815,9 @@ def generate_radar_theater_html(
                 const deliveryPulses = getRecentDeliveryPulses(simTime);
 
                 // 1. Tactical Range Rings
-                ctx.strokeStyle = floodMode ? 'rgba(56, 189, 248, 0.08)' : 'rgba(0, 229, 255, 0.05)';
+                ctx.strokeStyle = floodMode
+                    ? 'rgba(56, 189, 248, 0.08)'
+                    : (heatwaveMode ? 'rgba(249, 115, 22, 0.09)' : 'rgba(0, 229, 255, 0.05)');
                 ctx.lineWidth = 1;
                 for (let r = 80; r < canvas.width; r += 80) {{
                     ctx.beginPath();
@@ -655,8 +825,9 @@ def generate_radar_theater_html(
                     ctx.stroke();
                 }}
 
-                // 2. Flood Water Overlay & Rain
+                // 2. Environmental FX (Flood Water+Rain OR Extreme Heatwave Vignette+Shimmer+Sun)
                 drawFloodEnvironment();
+                drawHeatwaveEnvironment();
 
                 // 3. Air Corridors
                 rawNodes.delivery_nodes.forEach(n => {{

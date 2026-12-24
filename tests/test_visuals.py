@@ -67,3 +67,32 @@ def test_radar_html_includes_declutter_hover_glow_pulse_and_flood_fx(network, de
     assert "getActiveMedicineTargetNodes" in html
     assert "getRecentDeliveryPulses" in html
     assert "shadowBlur" in html
+
+
+def test_radar_html_includes_extreme_heatwave_sun_shimmer_and_battery_warning(network, default_specs):
+    """Verifies Extreme Heatwave radar includes vignette, rising shimmer, sun+39°C HUD, and heat battery warning."""
+    extreme = WEATHER_SCENARIOS["Extreme Monsoon / Heatwave"]
+    fleet = [Drone(f"DRONE-{i+1:02d}", default_specs) for i in range(3)]
+    sim = DroneDeliverySimulation(
+        network=network,
+        drones=fleet,
+        requests=[],
+        dispatcher=BatteryAwareDispatcher(),
+        weather=extreme,
+    )
+    sim.run(max_duration_min=30.0)
+
+    html = generate_radar_theater_html(
+        network=network,
+        events=sim.events_log,
+        fleet_ids=[d.drone_id for d in fleet],
+        flood_mode=False,
+        weather_name=extreme.name,
+        heatwave_mode=True,
+        ambient_temp_c=extreme.ambient_temp_c,
+    )
+    assert "EXTREME HEATWAVE • 39°C" in html
+    assert "drawHeatwaveEnvironment" in html
+    assert "heatParticles" in html
+    assert "const heatwaveMode = true;" in html
+    assert "thermalFlash" in html

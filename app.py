@@ -151,6 +151,8 @@ with tab_radar:
         flood_mode=is_flood_mode,
         weather_name=weather.name,
         requests=base_requests,
+        heatwave_mode=(weather.name == "Extreme Heatwave"),
+        ambient_temp_c=weather.ambient_temp_c,
     )
     components.html(radar_html, height=620)
     
