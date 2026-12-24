@@ -279,3 +279,174 @@ class DroneDeliverySimulation:
             "drone_utilization_pct": round(drone_utilization, 2),
         }
 
+
+_WEATHER_ALIASES = {
+    "temperate": "Temperate (Spring/Winter)",
+    "moderate": "Moderate Summer",
+    "extreme": "Extreme Monsoon / Heatwave",
+}
+
+
+def _resolve_weather_scenario(weather_arg: str):
+    """Resolves a CLI weather alias or full scenario key to a WeatherScenario."""
+    from src.config import WEATHER_SCENARIOS
+
+    normalized = weather_arg.strip().lower()
+    if normalized in _WEATHER_ALIASES:
+        return WEATHER_SCENARIOS[_WEATHER_ALIASES[normalized]]
+    for key, scenario in WEATHER_SCENARIOS.items():
+        if key.lower() == normalized or scenario.name.lower() == normalized:
+            return scenario
+    valid_options = ", ".join(sorted(_WEATHER_ALIASES.keys()))
+    raise ValueError(f"Unknown weather scenario '{weather_arg}'. Choose one of: {valid_options}")
+
+
+def _build_cli_parser():
+    """Builds the argument parser for headless simulation runs."""
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="python -m src.simulation",
+        description="Run a headless multi-drone delivery discrete-event simulation and print summary metrics.",
+    )
+    parser.add_argument("--seed", type=int, default=42, help="Random seed for synthetic order generation (default: 42).")
+    parser.add_argument(
+        "--policy",
+        choices=("both", "bapa", "fcfs"),
+        default="both",
+        help="Dispatching policy to evaluate (default: both).",
+    )
+    parser.add_argument(
+        "--weather",
+        default="temperate",
+        help="Weather scenario: temperate, moderate, extreme, or full scenario name (default: temperate).",
+    )
+    parser.add_argument("--fleet-size", type=int, default=4, help="Number of drones in fleet (default: 4).")
+    parser.add_argument("--charging-bays", type=int, default=2, help="Number of depot charging bays (default: 2).")
+    parser.add_argument("--requests", type=int, default=25, help="Number of synthetic delivery requests (default: 25).")
+    parser.add_argument("--arrival-rate", type=float, default=6.0, help="Poisson arrival rate in orders/hour (default: 6.0).")
+    parser.add_argument("--duration", type=float, default=480.0, help="Simulation horizon in minutes (default: 480.0).")
+    parser.add_argument(
+        "--recharge-threshold",
+        type=float,
+        default=0.50,
+        help="SoC threshold below which returning drones recharge (default: 0.50).",
+    )
+    parser.add_argument("--json", action="store_true", help="Print summary metrics as JSON.")
+    return parser
+
+
+def _format_summary_block(metrics: Dict[str, Any]) -> str:
+    """Formats a single simulation summary metrics dictionary for terminal output."""
+    return "\n".join([
+        f"--- {metrics['algorithm']} ---",
+        f"  Total Orders          : {metrics['total_orders']}",
+        f"  Delivered Orders      : {metrics['delivered_orders']} ({metrics['success_rate_pct']:.1f}%)",
+        f"  Completed Missions    : {metrics['completed_missions']} ({metrics['mission_success_rate_pct']:.1f}%)",
+        f"  Failed Orders         : {metrics['failed_orders']}",
+        f"  Failed Missions       : {metrics['failed_missions']} (Return-Leg: {metrics['return_leg_failures']})",
+        f"  Lost Drones           : {metrics['failed_drones']}",
+        f"  Avg Delivery Time     : {metrics['avg_delivery_time_min']:.2f} min",
+        f"  Total Energy Consumed : {metrics['total_energy_consumed_wh']:.2f} Wh",
+        f"  Total Distance        : {metrics['total_distance_km']:.2f} km",
+        f"  Charging Queue Wait   : {metrics['total_charging_wait_min']:.2f} min",
+        f"  Drone Utilization     : {metrics['drone_utilization_pct']:.2f}%",
+    ])
+
+
+def main(argv=None) -> int:
+    """CLI entry point for headless execution via `python -m src.simulation`."""
+    import copy
+    import json
+    from src.algorithms import BatteryAwareDispatcher, FCFSDispatcher
+    from src.config import DroneSpecs
+    from src.generator import generate_synthetic_requests
+
+    parser = _build_cli_parser()
+    args = parser.parse_args(argv)
+
+    if args.fleet_size < 1:
+        parser.error("--fleet-size must be >= 1")
+    if args.charging_bays < 1:
+        parser.error("--charging-bays must be >= 1")
+    if args.requests < 0:
+        parser.error("--requests must be >= 0")
+    if args.arrival_rate <= 0:
+        parser.error("--arrival-rate must be > 0")
+    if args.duration <= 0:
+        parser.error("--duration must be > 0")
+    if not 0.0 <= args.recharge_threshold <= 1.0:
+        parser.error("--recharge-threshold must be between 0.0 and 1.0")
+
+    try:
+        weather = _resolve_weather_scenario(args.weather)
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    network = DumkiNetwork()
+    specs = DroneSpecs()
+    base_requests = generate_synthetic_requests(
+        network=network,
+        num_requests=args.requests,
+        arrival_rate_per_hour=args.arrival_rate,
+        random_seed=args.seed,
+    )
+
+    policy_map = {
+        "fcfs": (FCFSDispatcher,),
+        "bapa": (BatteryAwareDispatcher,),
+        "both": (FCFSDispatcher, BatteryAwareDispatcher),
+    }
+
+    results = []
+    for dispatcher_cls in policy_map[args.policy]:
+        fleet = [Drone(drone_id=f"DRONE-{i+1:02d}", specs=specs) for i in range(args.fleet_size)]
+        sim = DroneDeliverySimulation(
+            network=network,
+            drones=fleet,
+            requests=copy.deepcopy(base_requests),
+            dispatcher=dispatcher_cls(),
+            weather=weather,
+            num_charging_bays=args.charging_bays,
+            recharge_threshold_soc=args.recharge_threshold,
+        )
+        sim.run(max_duration_min=args.duration)
+        results.append(sim.get_summary_metrics())
+
+    if args.json:
+        payload = {
+            "config": {
+                "seed": args.seed,
+                "weather": weather.name,
+                "climate_multiplier": weather.climate_multiplier,
+                "fleet_size": args.fleet_size,
+                "charging_bays": args.charging_bays,
+                "requests": args.requests,
+                "arrival_rate_per_hour": args.arrival_rate,
+                "duration_min": args.duration,
+                "recharge_threshold_soc": args.recharge_threshold,
+            },
+            "summaries": results,
+        }
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    print("=== Climate-Aware Urban Drone Network (Headless Simulation) ===")
+    print(
+        f"Seed: {args.seed} | Weather: {weather.name} ({weather.climate_multiplier:.3f}x) | "
+        f"Fleet: {args.fleet_size} drones | Charging Bays: {args.charging_bays}"
+    )
+    print(
+        f"Orders: {args.requests} ({args.arrival_rate:.1f}/hr) | Horizon: {args.duration:.1f} min | "
+        f"Recharge Threshold: {args.recharge_threshold * 100:.0f}%"
+    )
+    for summary in results:
+        print()
+        print(_format_summary_block(summary))
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
