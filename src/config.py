@@ -30,17 +30,19 @@ class WeatherScenario:
     ambient_temp_c: float
     headwind_mps: float
     description: str
+    rain_penalty: float = 0.0
 
     @property
     def climate_multiplier(self) -> float:
         """
-        Computes power consumption multiplier based on ambient temperature and wind.
-        Reference baseline: 25°C, 0 m/s headwind -> multiplier = 1.0.
-        Higher ambient temperature increases internal resistance and reduces air density.
+        Computes power consumption multiplier based on ambient temperature, wind, and rain.
+        Reference baseline: 25°C, 0 m/s headwind, dry conditions -> multiplier = 1.0.
+        Higher ambient temperature increases internal resistance and reduces air density;
+        rain and gusty wind increase aerodynamic drag and rotor load.
         """
         temp_penalty = 0.015 * max(0.0, self.ambient_temp_c - 28.0)
         wind_penalty = 0.030 * self.headwind_mps
-        return round(1.0 + temp_penalty + wind_penalty, 3)
+        return round(1.0 + temp_penalty + wind_penalty + self.rain_penalty, 3)
 
 WEATHER_SCENARIOS = {
     "Temperate (Spring/Winter)": WeatherScenario(
@@ -60,5 +62,12 @@ WEATHER_SCENARIOS = {
         ambient_temp_c=39.0,
         headwind_mps=8.0,
         description="Severe summer heatwave & gusty coastal wind, high power drain."
+    ),
+    "Flood Relief (Monsoon Storm)": WeatherScenario(
+        name="Flood",
+        ambient_temp_c=30.0,
+        headwind_mps=12.0,
+        rain_penalty=0.18,
+        description="Heavy monsoon rainfall and strong headwinds during flood relief operations."
     ),
 }

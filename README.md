@@ -63,15 +63,19 @@ Optional CLI flags:
 # Run only BAPA under Extreme Heatwave in high-load conditions and output JSON
 python -m src.simulation --seed 42 --policy bapa --weather extreme --fleet-size 3 --requests 35 --arrival-rate 10 --recharge-threshold 0.35 --json
 
+# Run with flood weather scenario
+python -m src.simulation --seed 42 --weather flood
+
 # Inspect all CLI flags
 python -m src.simulation --help
 ```
 
-### Reproduce Benchmarks, Sensitivity Sweeps & Statistical Tests
+### Reproduce Benchmarks, Sensitivity Sweeps, Flood Relief & Statistical Tests
 
 ```bash
 python results/run_benchmark_experiments.py
 python results/run_sensitivity_analysis.py
+python results/run_flood_scenario.py
 python results/run_statistical_tests.py
 ```
 
@@ -79,7 +83,7 @@ python results/run_statistical_tests.py
 
 ## Running Tests
 
-Run the automated `pytest` suite (29 unit and regression tests):
+Run the automated `pytest` suite (32 unit and regression tests):
 
 ```bash
 pytest -q
@@ -127,6 +131,21 @@ Results below are sourced directly from [`results/benchmark_aggregated.csv`](res
 | `High_Load_Stress` | Extreme Heatwave (`1.405`) | FCFS | `95.42 ± 10.24` | `90.84 ± 12.49` | `1.6 ± 0.89` | `1.6 ± 0.89` | `3.8 ± 0.84` | `30.44 ± 24.08` | `1420.95 ± 150.61` | `11.41 ± 10.94` |
 | `High_Load_Stress` | Extreme Heatwave (`1.405`) | **BAPA** | `97.7 ± 3.74` | `97.7 ± 3.74` | `0.0 ± 0.0` | `0.0 ± 0.0` | `0.0 ± 0.0` | `19.13 ± 7.38` | `1429.37 ± 129.93` | `11.22 ± 10.57` |
 
+### Flood Relief Scenario (`results/flood_scenario.csv` & `results/flood_scenario_summary.csv`, $n = 10$ Seeds, Mean ± 95% CI)
+
+Models severe monsoon storm conditions (**`Flood` weather**, `1.570x` multiplier from `30°C` + `12 m/s` headwind + `0.18` rain penalty), **30-minute network-outage batch arrivals**, and priority dispatch (**`medicine > food > general`**) across `N = 4` drones, `c = 2` bays, `40` orders (`8.0/hr`), and `480.0 min` horizon:
+
+| Metric | FCFS (Arrival-Order) | BAPA + Priority (`med > food > gen`) | $\Delta$ (BAPA − FCFS) | Paired $t$-test $p$ | Wilcoxon $p$ |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Delivery Success (%) | `85.25 ± 14.14` | **`96.25 ± 5.61`** | `+11.000` | `0.1548` | `0.0938` |
+| Mission Success (%) | `77.00 ± 15.10` | **`96.25 ± 5.61`** | `+19.250` | `0.0291` | `0.0117` |
+| Lost Drones / Return Failures | `3.30 ± 0.59` | **`0.00 ± 0.00`** | `-3.300` | `4.82e-07` | `0.0020` |
+| Reserve Violations | `7.30 ± 1.51` | **`0.00 ± 0.00`** | `-7.300` | `1.69e-06` | `0.0020` |
+| Medicine Delivery Rate (%) | `90.10 ± 11.20` | **`100.00 ± 0.00`** | `+9.903` | `0.0766` | `0.0625` |
+| Medicine Avg Time (min) | `30.76 ± 21.77` | **`8.76 ± 2.59`** | `-21.998` | `0.0402` | `0.0137` |
+| Food Avg Time (min) | `31.96 ± 17.43` | **`16.50 ± 7.18`** | `-15.454` | `0.1044` | `0.1934` |
+| General Avg Time (min) | `34.77 ± 17.18` | `33.31 ± 17.44` | `-1.458` | `0.8523` | `0.8457` |
+
 ---
 
 ## Project Structure
@@ -164,16 +183,20 @@ Results below are sourced directly from [`results/benchmark_aggregated.csv`](res
 │   ├── test_dispatch.py               # Concurrency lock & dispatch policy tests
 │   ├── test_drone.py                  # Drone entity state & telemetry tests
 │   ├── test_metrics.py                # Summary metric calculation & mutual exclusivity tests
-│   └── test_simulation.py             # End-to-end DES, return-failure regression & seed tests
+│   ├── test_simulation.py             # End-to-end DES, return-failure regression & seed tests
+│   └── test_flood.py                  # Flood weather multiplier, 30-min batching & priority tests
 ├── results/
 │   ├── run_benchmark_experiments.py   # Multi-seed paired experiment runner
 │   ├── run_sensitivity_analysis.py    # 10-seed sensitivity sweeps (fleet, bays, arrival rate) + charts
+│   ├── run_flood_scenario.py          # Flood relief paired benchmark (30-min batches + priority)
 │   ├── run_statistical_tests.py       # Paired t-test & Wilcoxon signed-rank analysis
 │   ├── stats_utils.py                 # Student-t, 95% CI, and Wilcoxon statistical helpers
 │   ├── benchmark_per_seed.csv         # 60 per-seed simulation records
 │   ├── benchmark_aggregated.csv       # 12 aggregated (mean/std) summary rows
 │   ├── sensitivity_per_seed.csv       # 340 sensitivity sweep records (10 seeds/config)
 │   ├── sensitivity_summary.csv        # Aggregated sensitivity metrics (mean, std, 95% CI)
+│   ├── flood_scenario.csv             # 20 paired flood relief runs (10 seeds, FCFS vs BAPA+Priority)
+│   ├── flood_scenario_summary.csv     # Aggregated flood relief metrics & paired significance
 │   ├── sensitivity_analysis.png       # Multi-panel sensitivity chart (±95% CI)
 │   ├── sensitivity_analysis.svg       # Vector source of sensitivity chart
 │   ├── SENSITIVITY_ANALYSIS.md        # Formatted sensitivity tables & paired tests

@@ -15,6 +15,13 @@ class DroneStatus(str, Enum):
     CHARGING = "CHARGING"
     FAILED_OUT_OF_BATTERY = "FAILED_OUT_OF_BATTERY"
 
+PRIORITY_RANKS = {
+    "medicine": 1,
+    "food": 2,
+    "general": 3,
+}
+
+
 @dataclass
 class DeliveryRequest:
     """Represents a customer order for medical/essential supplies."""
@@ -30,6 +37,12 @@ class DeliveryRequest:
     return_time_min: Optional[float] = None
     failure_time_min: Optional[float] = None
     mission_status: str = "PENDING"  # PENDING, OUTBOUND, RETURNING, COMPLETED, OUTBOUND_FAILED, RETURN_FAILED
+    category: str = "general"  # medicine, food, general
+
+    @property
+    def priority_rank(self) -> int:
+        """Numeric priority where lower values dispatch first (medicine > food > general)."""
+        return PRIORITY_RANKS.get(self.category, 3)
 
 @dataclass
 class Battery:

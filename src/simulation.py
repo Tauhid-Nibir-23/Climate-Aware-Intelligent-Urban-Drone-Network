@@ -38,7 +38,8 @@ class DroneDeliverySimulation:
         dispatcher: BaseDispatcher,
         weather: WeatherScenario,
         num_charging_bays: int = 2,
-        recharge_threshold_soc: float = 0.50
+        recharge_threshold_soc: float = 0.50,
+        prioritize_by_category: bool = False
     ):
         self.network = network
         self.drones = drones
@@ -47,6 +48,7 @@ class DroneDeliverySimulation:
         self.weather = weather
         self.num_charging_bays = num_charging_bays
         self.recharge_threshold_soc = recharge_threshold_soc
+        self.prioritize_by_category = prioritize_by_category
 
         self.env = simpy.Environment()
         self.charging_station = simpy.Resource(self.env, capacity=self.num_charging_bays)
@@ -91,7 +93,12 @@ class DroneDeliverySimulation:
         """Continuously inspects pending orders and attempts to dispatch idle drones."""
         while True:
             if self.pending_orders:
-                for req in list(self.pending_orders):
+                candidate_orders = (
+                    sorted(self.pending_orders, key=lambda r: (r.priority_rank, r.arrival_time_min))
+                    if self.prioritize_by_category
+                    else list(self.pending_orders)
+                )
+                for req in candidate_orders:
                     selected_drone = self.dispatcher.select_drone_for_request(
                         req, self.drones, self.network, self.weather
                     )
@@ -284,6 +291,7 @@ _WEATHER_ALIASES = {
     "temperate": "Temperate (Spring/Winter)",
     "moderate": "Moderate Summer",
     "extreme": "Extreme Monsoon / Heatwave",
+    "flood": "Flood Relief (Monsoon Storm)",
 }
 
 
