@@ -1,0 +1,60 @@
+{
+  "git_commit": "e5b36e77cbe8f898dc6de24a7b785dbc45f78cb5",
+  "src_or_data_modified": false,
+  "runner_modified": false,
+  "python": "3.14.10",
+  "packages": {
+    "simpy": "4.1.2",
+    "networkx": "3.7",
+    "pandas": "3.1.1",
+    "numpy": "2.5.4"
+  },
+  "timestamp_utc": "2026-12-25T18:53:01+00:00",
+  "base_config": {
+    "wind": 8.0,
+    "temp": 30.0,
+    "rain": 0.18,
+    "fleet": 4,
+    "bays": 2,
+    "orders": 40,
+    "rate": 8.0,
+    "batch": 30.0,
+    "threshold": 0.35,
+    "horizon": 480.0,
+    "err": 0.0
+  },
+  "recharge_thresholds": {
+    "partial": 0.35,
+    "full": 1.0
+  },
+  "conditions": 76,
+  "runs": 7600,
+  "wind_direction": "uniform 0-360 deg, drawn once per seed",
+  "seeds": [
+    2000,
+    2099
+  ],
+  "nodes_file": "dumki_nodes_verified.json",
+  "nodes_sha256": "30d874b79dd28bd9fc8f4326434f5f6f165280f6149d65e2f48e9625b4c75f33",
+  "pending_nodes": [],
+  "near_hub_nodes": [
+    "LOC-DUMKI-BAZAR",
+    "LOC-DUMKI-HOSP",
+    "LOC-PSTU-AGRI",
+    "LOC-PSTU-CSE",
+    "LOC-PSTU-HALLS",
+    "LOC-PSTU-MED"
+  ],
+  "far_nodes": [
+    "LOC-ANGARIA",
+    "LOC-LEBUKHALI",
+    "LOC-MURADIA",
+    "LOC-PANGASHIA"
+  ],
+  "sha256": {
+    "per_seed.csv": "94116fcaaf4e2817e7440463143676d523d28bd2047c98740f1939ecb696c2a2",
+    "summary.csv": "cd9d8ee0be94f933deca7a1581c75abef060138987d56c4752a57e1e4072db02",
+    "primary_tests.csv": "29f794ec8c0ed803048c13f28ef77dc38a4ea40fb66512ca6f3674a79a0116a0",
+    "exploratory_tests.csv": "f105b4814140dc37dbe58ae31dc545ef8dfcc3546bf7e382fdcc798704f4c870"
+  }
+}

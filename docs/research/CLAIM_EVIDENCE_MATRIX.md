@@ -1,5 +1,27 @@
 # Claim-evidence matrix
 
+## Current claims (validated run, seeds 2000-2099, 26 December 2026)
+
+Files are in `results/validated/`; tables are in [VALIDATED_RESULTS.md](VALIDATED_RESULTS.md). All limitations also include: simulation only, uncalibrated wind, rain and temperature, and exact energy prediction unless stated.
+
+| Claim | Experiment | File | Statistics | Limitation | Safe? |
+|---|---|---|---|---|---|
+| With partial recharge, BAPA+P completes more missions and loses fewer drones than FCFS+P at 8-10 m/s | V1 | `primary_tests.csv` | +18 to +41 points; 3.1 to 3.9 fewer drones; Holm p < 0.001 | 35% threshold only | Yes, stating the threshold |
+| BAPA's advantage depends on the recharge rule | V1 | `primary_tests.csv` | Interaction significant in 12 of 12 | Two thresholds only | Yes |
+| With full recharge, BAPA+P completes more missions at 9.5 and 10 m/s | V1 | `primary_tests.csv` | +11.1 and +19.5 points; p < 0.001 | Worse at 8 m/s; no difference at 9 | Yes, only with the 8 and 9 m/s results |
+| With full recharge, BAPA+P serves far villages worse than FCFS+P | V1 | `primary_tests.csv` | -5.5 to -14.7 points; p < 0.05 | Stand-in coordinates | Yes, must be reported |
+| Priority gives most of the medicine speed-up | V2 | `exploratory_tests.csv` | -18.7 min from P; -5.4 min more from BAPA | Exploratory; delivered orders only | Yes, labelled exploratory |
+| Planning with real wind avoids drone losses | V2 | `exploratory_tests.csv` | -1.22 drones against climate-blind; on-time -4.0 points | Exploratory; 8 m/s | Yes, with the on-time cost |
+| BAPA loses few drones under modest energy error | V4 | `summary.csv` | 0 at 10%; up to 0.10 at 20% and 0.49 at 30% | Independent error per mission | Yes, with the numbers |
+| BAPA always beats FCFS | V1, V3 | both test files | Contradicted | | **No** |
+| No drones are ever lost | V4 | `summary.csv` | Contradicted at 20-30% error | | **No** |
+| Best-fit drone choice improves results | V2 | `exploratory_tests.csv` | No difference | | **No** |
+| Inventory sharing, live weather, battery health, real flights, proven flood response | none | | Not tested here | | **No** |
+
+---
+
+> **Superseded.** Everything below comes from seeds 1000-1099 with the original, unsourced coordinates. It is kept as a record; do not quote its values.
+
 Mean ± 95% CI, 100 paired seeds. P = category priority, R = recharge fix, Blind = same check but assumes calm weather.
 Files are in `results/corrected/`. p-values are Holm-adjusted paired t-tests (`ablation_tests.csv`, `always_charge_tests.csv`).
 

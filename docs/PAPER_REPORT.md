@@ -2,6 +2,8 @@
 
 **Author:** Tauhiduzzaman Nibir, Department of CSE, Patuakhali Science and Technology University (PSTU), Bangladesh
 
+> **Out of date (26 December 2026).** The results, abstract and conclusions below use an earlier model and unsourced coordinates. Do not quote them; see [validated results](research/VALIDATED_RESULTS.md).
+
 ## Abstract
 Rural coastal Bangladesh faces recurring monsoon floods that submerge roads and disrupt mobile networks, delaying delivery of medicine, food, and essential goods. This paper presents a climate-aware multi-drone delivery simulation for Dumki Upazila, Patuakhali, with a central hub at PSTU serving 10 delivery nodes. We propose BAPA, a battery-aware and payload-constrained dispatching policy that verifies round-trip energy feasibility under a weather-dependent climate multiplier before takeoff, and compare it against a first-come-first-served (FCFS) greedy baseline in a SimPy discrete-event simulation with Poisson demand, M/M/c charging queues, category priority, network-outage order batching, and per-node inventory with lateral transshipment and return-leg backhaul. Under flood conditions, BAPA with priority achieves 96.25% mission success versus 77.00% for FCFS (p=0.029), loses no drones versus 3.3, and delivers medicine with 100% success in 8.76 min versus 90.1% in 30.76 min. Lateral transshipment raises fulfilled orders from 40% to 100% during hub stockout with only +0.09 min extra delay, while BAPA keeps reserve violations at zero. Results suggest climate-aware, reserve-safe dispatching combined with inventory sharing can substantially improve drone relief reliability in flood-prone rural regions.
 
@@ -26,9 +28,9 @@ Scenarios: Temperate κ=1.060, Extreme Heatwave (39°C) κ=1.405, Flood Relief (
 
 BAPA dispatch condition (reserve-safe takeoff):
 SoC ≥ SoC_trip + SoC_reserve,
-where SoC_trip is predicted round-trip consumption under κ_climate and payload. FCFS dispatches the nearest drone without this check.
+where SoC_trip is predicted round-trip consumption under κ_climate and payload. FCFS dispatches the first idle drone without this check.
 
-Charging is an M/M/c queue: c bays, Poisson arrivals, exponential service; queue wait W_q grows when fleet size exceeds bays.
+Charging is a c-server first-in, first-out queue: c bays, with charging time determined by each drone's remaining battery. Queue wait W_q grows when more drones need charging than there are bays.
 
 Flood outage batching: orders arriving during network outage are released in 30-min batches,
 t_batch = ceil(max(ε, t_raw)/30) × 30,

@@ -15,6 +15,8 @@
 
 ---
 
+> **Current results:** [validated experiments](docs/research/VALIDATED_RESULTS.md). The flood, benchmark and transshipment figures further down come from an earlier model and are kept for reference only.
+
 ## Project Overview
 
 This project models and simulates an autonomous multi-drone delivery logistics network serving emergency medical and essential supply needs across Dumki Upazila, Patuakhali, Bangladesh.
@@ -86,7 +88,7 @@ python results/run_statistical_tests.py
 
 ## Running Tests
 
-Run the automated `pytest` suite (48 unit and regression tests):
+Run the automated `pytest` suite (65 unit and regression tests):
 
 ```bash
 pytest -q
@@ -176,7 +178,8 @@ Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per categ
 ├── run_app.py                         # Cross-platform Python launcher for Streamlit
 ├── run.bat                            # Windows batch launcher
 ├── data/
-│   ├── dumki_nodes.json               # Verified coordinates for DEPOT-PSTU & 10 delivery nodes
+│   ├── dumki_nodes.json               # Original coordinates (source not recorded)
+│   ├── dumki_nodes_verified.json      # Coordinates with source and status per node
 │   ├── boundaries/README.md           # Note on verified boundary GeoJSON policy
 │   └── demo/README.md                 # Note on deterministic synthetic runtime data
 ├── src/
@@ -223,7 +226,7 @@ Evaluates finite per-node stock (`4` per category at `DEPOT-PSTU`, `2` per categ
 │   └── EXPERIMENTAL_ANALYSIS.md       # Experimental analysis, limitations & significance tests
 ├── docs/
 │   ├── PAPER_REPORT.md                # Paper-style research manuscript summary
-│   ├── RELATED_WORK.md                # Literature links (Zipline, battery-aware dispatch, M/M/c)
+│   ├── RELATED_WORK.md                # Literature links (Zipline, battery-aware dispatch, charging queues)
 │   └── RESEARCH_GAP.md                # Detailed literature & research gap analysis
 ├── LICENSE                            # MIT License
 ├── assets/
