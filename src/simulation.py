@@ -20,6 +20,8 @@ Lifecycle & Metric Definitions:
    exclusive with `completed_orders` so no delivery request is ever counted twice.
 """
 from __future__ import annotations
+import math
+import random
 from typing import List, Dict, Any, Optional
 import pandas as pd
 import simpy
@@ -28,6 +30,7 @@ from src.models import Drone, DeliveryRequest, DroneStatus
 from src.network import DumkiNetwork
 from src.config import WeatherScenario
 from src.algorithms import BaseDispatcher, BatteryAwareDispatcher
+from src.physics import leg_time_and_energy
 
 class DroneDeliverySimulation:
     def __init__(
@@ -40,7 +43,10 @@ class DroneDeliverySimulation:
         num_charging_bays: int = 2,
         recharge_threshold_soc: float = 0.50,
         prioritize_by_category: bool = False,
-        inventory_manager: Optional[Any] = None
+        inventory_manager: Optional[Any] = None,
+        recharge_when_infeasible: bool = False,
+        energy_error_sd: float = 0.0,
+        energy_error_seed: int = 0
     ):
         self.network = network
         self.drones = drones
@@ -51,6 +57,12 @@ class DroneDeliverySimulation:
         self.recharge_threshold_soc = recharge_threshold_soc
         self.prioritize_by_category = prioritize_by_category
         self.inventory_manager = inventory_manager
+        # Fixes idle-drone starvation: see _recharge_starved_drones(). Off by default so that
+        # archived results stay reproducible.
+        self.recharge_when_infeasible = recharge_when_infeasible
+        # Relative error between predicted and actual leg energy. The dispatcher never sees it.
+        self.energy_error_sd = energy_error_sd
+        self.energy_error_seed = energy_error_seed
         self._inbound_restocks: Dict[str, int] = {}
 
         self.env = simpy.Environment()
@@ -76,6 +88,17 @@ class DroneDeliverySimulation:
             "details": details
         })
 
+    def _leg(self, drone: Drone, origin: str, dest: str, payload_kg: float):
+        """(minutes, Wh) for one flight leg under the current weather."""
+        return leg_time_and_energy(self.network, self.weather, drone.specs, origin, dest, payload_kg)
+
+    def _actual_wh(self, predicted_wh: float, mission_key: str) -> float:
+        """Energy really drawn. Error depends on seed and mission only, so policies stay paired."""
+        if self.energy_error_sd <= 0.0:
+            return predicted_wh
+        rng = random.Random(f"{self.energy_error_seed}-{mission_key}")
+        return predicted_wh * max(0.5, 1.0 + rng.gauss(0.0, self.energy_error_sd))
+
     def run(self, max_duration_min: float = 360.0) -> pd.DataFrame:
         """Starts all SimPy processes and runs the event calendar."""
         self.env.process(self._order_arrival_process())
@@ -95,6 +118,7 @@ class DroneDeliverySimulation:
     def _dispatch_scheduler_process(self):
         """Continuously inspects pending orders and attempts to dispatch idle drones."""
         while True:
+            energy_blocked = False
             if self.pending_orders:
                 candidate_orders = (
                     sorted(self.pending_orders, key=lambda r: (r.priority_rank, r.arrival_time_min))
@@ -103,7 +127,7 @@ class DroneDeliverySimulation:
                 )
                 for req in candidate_orders:
                     if self.inventory_manager is not None and not self.inventory_manager.can_fulfill_from_hub(req.category):
-                        self._try_dispatch_lateral_transshipment(req.category)
+                        energy_blocked |= self._try_dispatch_lateral_transshipment(req.category)
                         continue
                     selected_drone = self.dispatcher.select_drone_for_request(
                         req, self.drones, self.network, self.weather
@@ -121,21 +145,25 @@ class DroneDeliverySimulation:
                         req.mission_status = "OUTBOUND"
                         req.dispatch_time_min = round(self.env.now, 2)
                         self.env.process(self._drone_mission_process(selected_drone, req))
+                    else:
+                        energy_blocked |= self._feasible_when_full(req)
+                self._recharge_starved_drones(energy_blocked)
             yield self.env.timeout(1.0)  # Check dispatch queue every simulated minute
 
-    def _try_dispatch_lateral_transshipment(self, category: str) -> None:
-        """Dispatches a dedicated lateral fetch from the nearest donor node when hub stock is empty."""
+    def _try_dispatch_lateral_transshipment(self, category: str) -> bool:
+        """Dispatches a dedicated lateral fetch from the nearest donor node when hub stock is empty.
+        Returns True if a donor exists but only a better charged drone could take the trip."""
         if (
             self.inventory_manager is None
             or not self.inventory_manager.enable_transshipment
             or self._inbound_restocks.get(category, 0) > 0
         ):
-            return
+            return False
 
         depot_id = self.network.get_depot_id()
         donor_id = self.inventory_manager.find_nearest_donor(category, depot_id, self.network)
         if donor_id is None:
-            return
+            return False
 
         probe_req = DeliveryRequest(
             request_id=f"TRANS-{category.upper()}",
@@ -148,38 +176,34 @@ class DroneDeliverySimulation:
             probe_req, self.drones, self.network, self.weather
         )
         if selected_drone is None:
-            return
+            return self._feasible_when_full(probe_req)
         if not self.inventory_manager.reserve_donor_stock(donor_id, category):
-            return
+            return False
 
         self.inventory_manager.lateral_transshipments += 1
         self._inbound_restocks[category] = self._inbound_restocks.get(category, 0) + 1
         selected_drone.status = DroneStatus.OUTBOUND_DELIVERY
         selected_drone.current_request_id = f"RESTOCK-{category.upper()}"
         self.env.process(self._lateral_transshipment_process(selected_drone, donor_id, category))
+        return False
 
     def _lateral_transshipment_process(self, drone: Drone, donor_id: str, category: str):
         """Flies depot -> donor (empty) -> depot (loaded) to replenish hub stock."""
         depot_id = self.network.get_depot_id()
         dist_km = self.network.get_distance_km(depot_id, donor_id)
-        leg_time_min = ((dist_km * 1000.0 / drone.specs.cruising_speed_mps) + drone.specs.takeoff_landing_time_s) / 60.0
         restock_released = False
 
         try:
             # Outbound empty to donor node
             drone.status = DroneStatus.OUTBOUND_DELIVERY
-            outbound_wh = drone.battery.calculate_trip_energy_wh(
-                dist_km, drone.specs.cruising_speed_mps, 0.0,
-                drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-                self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s,
-            )
+            out_time_min, outbound_wh = self._leg(drone, depot_id, donor_id, 0.0)
             self.log_event("LATERAL_DISPATCH", drone.drone_id, f"Fetching {category} from {donor_id}", drone.battery.current_soc)
-            yield self.env.timeout(leg_time_min)
+            yield self.env.timeout(out_time_min)
 
             survived = drone.battery.discharge(outbound_wh)
             drone.total_energy_consumed_wh += outbound_wh
             drone.total_distance_km += dist_km
-            drone.total_flight_time_min += leg_time_min
+            drone.total_flight_time_min += out_time_min
             if not survived:
                 drone.status = DroneStatus.FAILED_OUT_OF_BATTERY
                 drone.failure_time_min = round(self.env.now, 2)
@@ -192,17 +216,13 @@ class DroneDeliverySimulation:
             self.log_event("LATERAL_PICKUP", drone.drone_id, f"Picked up 1 {category} unit at {donor_id}", drone.battery.current_soc)
 
             # Return loaded to depot
-            return_wh = drone.battery.calculate_trip_energy_wh(
-                dist_km, drone.specs.cruising_speed_mps, self.inventory_manager.unit_weight_kg,
-                drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-                self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s,
-            )
-            yield self.env.timeout(leg_time_min)
+            ret_time_min, return_wh = self._leg(drone, donor_id, depot_id, self.inventory_manager.unit_weight_kg)
+            yield self.env.timeout(ret_time_min)
 
             survived = drone.battery.discharge(return_wh)
             drone.total_energy_consumed_wh += return_wh
             drone.total_distance_km += dist_km
-            drone.total_flight_time_min += leg_time_min
+            drone.total_flight_time_min += ret_time_min
             if not survived:
                 drone.status = DroneStatus.FAILED_OUT_OF_BATTERY
                 drone.failure_time_min = round(self.env.now, 2)
@@ -226,27 +246,21 @@ class DroneDeliverySimulation:
         depot_id = self.network.get_depot_id()
         dest_id = request.destination_node
         dist_km = self.network.get_distance_km(depot_id, dest_id)
-        
-        # Flight leg timing
-        leg_time_min = ((dist_km * 1000.0 / drone.specs.cruising_speed_mps) + drone.specs.takeoff_landing_time_s) / 60.0
 
         # --- OUTBOUND LEG ---
         drone.status = DroneStatus.OUTBOUND_DELIVERY
         drone.current_request_id = request.request_id
         request.mission_status = "OUTBOUND"
-        outbound_wh = drone.battery.calculate_trip_energy_wh(
-            dist_km, drone.specs.cruising_speed_mps, request.package_weight_kg,
-            drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-            self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s
-        )
+        out_time_min, outbound_wh = self._leg(drone, depot_id, dest_id, request.package_weight_kg)
+        outbound_wh = self._actual_wh(outbound_wh, request.request_id)
 
         self.log_event("MISSION_DISPATCH", drone.drone_id, f"Departing to {dest_id} with {request.request_id}", drone.battery.current_soc)
-        yield self.env.timeout(leg_time_min)
+        yield self.env.timeout(out_time_min)
 
         survived = drone.battery.discharge(outbound_wh)
         drone.total_energy_consumed_wh += outbound_wh
         drone.total_distance_km += dist_km
-        drone.total_flight_time_min += leg_time_min
+        drone.total_flight_time_min += out_time_min
 
         if not survived:
             # Catastrophic failure: battery drained to 0 in outbound flight!
@@ -287,12 +301,7 @@ class DroneDeliverySimulation:
             try:
                 if donor_id != dest_id:
                     detour_km = self.network.get_distance_km(dest_id, donor_id)
-                    detour_min = ((detour_km * 1000.0 / drone.specs.cruising_speed_mps) + drone.specs.takeoff_landing_time_s) / 60.0
-                    detour_wh = drone.battery.calculate_trip_energy_wh(
-                        detour_km, drone.specs.cruising_speed_mps, 0.0,
-                        drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-                        self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s
-                    )
+                    detour_min, detour_wh = self._leg(drone, dest_id, donor_id, 0.0)
                     yield self.env.timeout(detour_min)
                     survived = drone.battery.discharge(detour_wh)
                     drone.total_energy_consumed_wh += detour_wh
@@ -305,12 +314,7 @@ class DroneDeliverySimulation:
 
                 self.log_event("BACKHAUL_PICKUP", drone.drone_id, f"Backhaul pickup of 1 {bh_cat} unit at {donor_id}", drone.battery.current_soc)
                 bh_dist_km = self.network.get_distance_km(donor_id, depot_id)
-                bh_time_min = ((bh_dist_km * 1000.0 / drone.specs.cruising_speed_mps) + drone.specs.takeoff_landing_time_s) / 60.0
-                bh_return_wh = drone.battery.calculate_trip_energy_wh(
-                    bh_dist_km, drone.specs.cruising_speed_mps, bh_weight,
-                    drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-                    self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s
-                )
+                bh_time_min, bh_return_wh = self._leg(drone, donor_id, depot_id, bh_weight)
                 yield self.env.timeout(bh_time_min)
                 survived = drone.battery.discharge(bh_return_wh)
                 drone.total_energy_consumed_wh += bh_return_wh
@@ -328,17 +332,14 @@ class DroneDeliverySimulation:
                 if not bh_released:
                     self._inbound_restocks[bh_cat] = max(0, self._inbound_restocks.get(bh_cat, 1) - 1)
         else:
-            return_wh = drone.battery.calculate_trip_energy_wh(
-                dist_km, drone.specs.cruising_speed_mps, 0.0,
-                drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-                self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s
-            )
+            ret_time_min, return_wh = self._leg(drone, dest_id, depot_id, 0.0)
+            return_wh = self._actual_wh(return_wh, request.request_id)
 
-            yield self.env.timeout(leg_time_min)
+            yield self.env.timeout(ret_time_min)
             survived = drone.battery.discharge(return_wh)
             drone.total_energy_consumed_wh += return_wh
             drone.total_distance_km += dist_km
-            drone.total_flight_time_min += leg_time_min
+            drone.total_flight_time_min += ret_time_min
 
             if not survived:
                 self._record_return_failure(drone, request, "Battery died on return journey to depot!")
@@ -370,19 +371,11 @@ class DroneDeliverySimulation:
 
         required_wh = 0.0
         if donor_id != dest_id:
-            d_detour = self.network.get_distance_km(dest_id, donor_id)
-            required_wh += drone.battery.calculate_trip_energy_wh(
-                d_detour, drone.specs.cruising_speed_mps, 0.0,
-                drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-                self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s
-            )
-        d_ret = self.network.get_distance_km(donor_id, depot_id)
-        required_wh += drone.battery.calculate_trip_energy_wh(
-            d_ret, drone.specs.cruising_speed_mps, bh_weight,
-            drone.specs.base_power_w, drone.specs.payload_power_coeff_w_per_kg,
-            self.weather.climate_multiplier, drone.specs.takeoff_landing_time_s
-        )
+            required_wh += self._leg(drone, dest_id, donor_id, 0.0)[1]
+        required_wh += self._leg(drone, donor_id, depot_id, bh_weight)[1]
 
+        if not math.isfinite(required_wh):
+            return None
         if isinstance(self.dispatcher, BatteryAwareDispatcher):
             projected_soc = drone.battery.current_soc - (required_wh / drone.specs.battery_capacity_wh)
             if projected_soc < drone.specs.min_reserve_soc:
@@ -408,30 +401,59 @@ class DroneDeliverySimulation:
     def _charge_if_needed(self, drone: Drone):
         """Queues drone at the depot charging station when below threshold and restores IDLE."""
         if drone.battery.current_soc < self.recharge_threshold_soc:
-            drone.status = DroneStatus.WAITING_FOR_CHARGER
-            wait_start = self.env.now
-            self.log_event("CHARGING_QUEUE_ENTER", drone.drone_id, "Queuing for depot charging bay", drone.battery.current_soc)
-
-            with self.charging_station.request() as req_bay:
-                yield req_bay  # Enqueued until a charging bay is available
-                wait_duration = self.env.now - wait_start
-                drone.total_charging_wait_min += wait_duration
-
-                drone.status = DroneStatus.CHARGING
-                self.log_event("CHARGING_STARTED", drone.drone_id, f"Acquired charging bay after {wait_duration:.1f}min wait", drone.battery.current_soc)
-
-                # Recharge to 100%
-                energy_needed_wh = drone.specs.battery_capacity_wh * (1.0 - drone.battery.current_soc)
-                charge_time_hr = energy_needed_wh / (drone.specs.recharge_power_w * drone.specs.charging_efficiency)
-                charge_time_min = charge_time_hr * 60.0
-
-                yield self.env.timeout(charge_time_min)
-                drone.battery.recharge(energy_needed_wh)
-                self.log_event("CHARGING_COMPLETED", drone.drone_id, "Recharged to 100% capacity", drone.battery.current_soc)
+            yield from self._charge_to_full(drone)
 
         drone.current_request_id = None
         drone.status = DroneStatus.IDLE
         self.log_event("DRONE_AVAILABLE", drone.drone_id, "Drone back in IDLE status at depot", drone.battery.current_soc)
+
+    def _charge_to_full(self, drone: Drone):
+        """Queues for a bay (FIFO, SoC-dependent deterministic service time) and charges to 100%."""
+        drone.status = DroneStatus.WAITING_FOR_CHARGER
+        wait_start = self.env.now
+        self.log_event("CHARGING_QUEUE_ENTER", drone.drone_id, "Queuing for depot charging bay", drone.battery.current_soc)
+
+        with self.charging_station.request() as req_bay:
+            yield req_bay  # Enqueued until a charging bay is available
+            wait_duration = self.env.now - wait_start
+            drone.total_charging_wait_min += wait_duration
+
+            drone.status = DroneStatus.CHARGING
+            self.log_event("CHARGING_STARTED", drone.drone_id, f"Acquired charging bay after {wait_duration:.1f}min wait", drone.battery.current_soc)
+
+            # Recharge to 100%
+            energy_needed_wh = drone.specs.battery_capacity_wh * (1.0 - drone.battery.current_soc)
+            charge_time_hr = energy_needed_wh / (drone.specs.recharge_power_w * drone.specs.charging_efficiency)
+            charge_time_min = charge_time_hr * 60.0
+
+            yield self.env.timeout(charge_time_min)
+            drone.battery.recharge(energy_needed_wh)
+            self.log_event("CHARGING_COMPLETED", drone.drone_id, "Recharged to 100% capacity", drone.battery.current_soc)
+
+    def _feasible_when_full(self, request: DeliveryRequest) -> bool:
+        """True if the dispatcher would accept this request with a fully charged drone."""
+        if not self.recharge_when_infeasible or not self.drones:
+            return False
+        probe = Drone("PROBE", specs=self.drones[0].specs, current_node=self.network.get_depot_id())
+        return self.dispatcher.select_drone_for_request(request, [probe], self.network, self.weather) is not None
+
+    def _recharge_starved_drones(self, energy_blocked: bool) -> None:
+        """
+        Sends idle, partly discharged drones to charge when waiting work exists that no idle drone
+        can accept. Without this, a drone above `recharge_threshold_soc` but below the energy a far
+        village needs stays idle forever.
+        """
+        if not (self.recharge_when_infeasible and energy_blocked):
+            return
+        for drone in self.drones:
+            if drone.is_available() and drone.battery.current_soc < 0.999:
+                drone.status = DroneStatus.WAITING_FOR_CHARGER
+                self.env.process(self._forced_charge(drone))
+
+    def _forced_charge(self, drone: Drone):
+        yield from self._charge_to_full(drone)
+        drone.status = DroneStatus.IDLE
+        self.log_event("DRONE_AVAILABLE", drone.drone_id, "Recharged for a far mission", drone.battery.current_soc)
 
     def get_event_log_df(self) -> pd.DataFrame:
         return pd.DataFrame(self.events_log)

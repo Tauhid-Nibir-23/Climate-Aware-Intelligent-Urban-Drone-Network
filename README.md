@@ -26,7 +26,7 @@ The system uses a **Spatial-Temporal Discrete-Event Simulation (DES)** built wit
 ### Key Modeled Realities
 - **Spatial Topology:** Central hub at **PSTU Central Drone Command & Charging Hub (`DEPOT-PSTU`)** serving 10 campus and regional delivery destinations—including **Dumki Upazila Health Complex (`LOC-DUMKI-HOSP`)**, rural clinics, and union council posts.
 - **Flight Energy & Climate Derating:** Battery depletion scales with flight distance, package payload ($m_{\text{payload}}$), and ambient temperature/headwind multiplier ($\kappa_{\text{climate}}$: `1.06x` Temperate, `1.18x` Moderate Summer, `1.405x` Extreme Heatwave).
-- **Charging Queues ($M/M/c$):** Shared depot charging bay contention and FIFO queuing delays.
+- **Charging Queue (c-server FIFO, SoC-dependent service time):** Shared depot charging bay contention and FIFO queuing delays.
 
 ---
 
@@ -86,7 +86,7 @@ python results/run_statistical_tests.py
 
 ## Running Tests
 
-Run the automated `pytest` suite (38 unit and regression tests):
+Run the automated `pytest` suite (48 unit and regression tests):
 
 ```bash
 pytest -q

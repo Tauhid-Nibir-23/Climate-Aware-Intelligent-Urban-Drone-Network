@@ -3,10 +3,12 @@ Dispatching and Scheduling Algorithms for Multi-Drone Delivery.
 Compares Baseline FCFS with Proposed Battery-Aware Assignment.
 """
 from __future__ import annotations
+import math
 from typing import List, Optional, Tuple
 from src.models import Drone, DeliveryRequest, DroneStatus
 from src.network import DumkiNetwork
 from src.config import WeatherScenario
+from src.physics import round_trip_energy_wh
 
 class BaseDispatcher:
     """Abstract base class for drone dispatch policies."""
@@ -24,7 +26,8 @@ class BaseDispatcher:
 
 class FCFSDispatcher(BaseDispatcher):
     """
-    Baseline First-Come First-Served + Greedy Nearest Idle Drone.
+    Baseline First-Come First-Served + first idle drone in fleet order.
+    All idle drones wait at the single depot, so no distance ranking takes place.
     Does NOT calculate round-trip energy feasibility before dispatch.
     """
     def __init__(self):
@@ -48,6 +51,11 @@ class FCFSDispatcher(BaseDispatcher):
         ]
         if not available_drones:
             return None
+        # Never launch along a track the wind makes impossible to fly (cannot occur in legacy mode)
+        if not math.isfinite(round_trip_energy_wh(
+            network, weather, available_drones[0].specs, request.destination_node, request.package_weight_kg
+        )):
+            return None
         # Naively pick the first idle drone
         return available_drones[0]
 
@@ -68,8 +76,6 @@ class BatteryAwareDispatcher(BaseDispatcher):
         weather: WeatherScenario
     ) -> Optional[Drone]:
         depot_id = network.get_depot_id()
-        dist_km = network.get_distance_km(depot_id, request.destination_node)
-        
         available_drones = [
             d for d in fleet
             if d.is_available()
@@ -82,29 +88,10 @@ class BatteryAwareDispatcher(BaseDispatcher):
         feasible_candidates: List[Tuple[Drone, float]] = []
 
         for drone in available_drones:
-            # 1. Outbound leg energy (loaded with package)
-            outbound_wh = drone.battery.calculate_trip_energy_wh(
-                distance_km=dist_km,
-                speed_mps=drone.specs.cruising_speed_mps,
-                payload_kg=request.package_weight_kg,
-                base_power_w=drone.specs.base_power_w,
-                payload_power_coeff=drone.specs.payload_power_coeff_w_per_kg,
-                climate_multiplier=weather.climate_multiplier,
-                maneuver_time_s=drone.specs.takeoff_landing_time_s
+            # Loaded outbound leg plus empty return leg under the ambient weather
+            total_trip_wh = round_trip_energy_wh(
+                network, weather, drone.specs, request.destination_node, request.package_weight_kg
             )
-
-            # 2. Inbound return leg energy (empty drone)
-            return_wh = drone.battery.calculate_trip_energy_wh(
-                distance_km=dist_km,
-                speed_mps=drone.specs.cruising_speed_mps,
-                payload_kg=0.0,
-                base_power_w=drone.specs.base_power_w,
-                payload_power_coeff=drone.specs.payload_power_coeff_w_per_kg,
-                climate_multiplier=weather.climate_multiplier,
-                maneuver_time_s=drone.specs.takeoff_landing_time_s
-            )
-
-            total_trip_wh = outbound_wh + return_wh
             required_soc_fraction = total_trip_wh / drone.specs.battery_capacity_wh
             projected_final_soc = drone.battery.current_soc - required_soc_fraction
 

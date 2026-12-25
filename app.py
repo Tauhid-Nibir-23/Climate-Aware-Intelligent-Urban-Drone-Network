@@ -396,5 +396,5 @@ with tab_about:
     #### 3. Course Viva Summary & Defense Points
     - **Why SimPy?** Avoids step-by-step frame looping; processes state transitions at discrete event timestamps, executing 8 hours of operations in < 2 seconds.
     - **Why Battery-Aware Dispatching?** Baseline FCFS naively dispatches drones without pre-checking round-trip energy feasibility, causing mid-flight battery exhaustion. Our proposed method verifies $SoC \ge SoC_{trip} + SoC_{reserve}$ before takeoff.
-    - **Queuing Realism ($M/M/c$):** When fleet size ($N=4$) exceeds charging bays ($c=2$), returning drones must wait in queue, introducing measurable queue delays ($\bar{W}_q$).
+    - **Queuing Realism (c-server FIFO):** When fleet size ($N=4$) exceeds charging bays ($c=2$), returning drones must wait in queue, introducing measurable queue delays ($\bar{W}_q$).
     """)
