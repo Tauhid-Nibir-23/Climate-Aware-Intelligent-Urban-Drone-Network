@@ -1,0 +1,42 @@
+{
+  "git_commit": "a1ed718ae2249edd5fdfc10c10d3a1c38d32ad21",
+  "src_modified_since_commit": false,
+  "python": "3.13.18",
+  "packages": {
+    "simpy": "4.1.2",
+    "networkx": "3.7",
+    "pandas": "3.0.5",
+    "numpy": "2.5.3"
+  },
+  "timestamp_utc": "2026-12-25T17:49:34+00:00",
+  "base_config": {
+    "wind": 8.0,
+    "temp": 30.0,
+    "rain": 0.18,
+    "fleet": 4,
+    "bays": 2,
+    "orders": 40,
+    "rate": 8.0,
+    "batch": 30.0,
+    "threshold": 0.35,
+    "horizon": 480.0,
+    "err": 0.0
+  },
+  "overrides": {
+    "H_wind_always_charge": {
+      "threshold": 1.0
+    }
+  },
+  "wind_direction": "uniform 0-360 deg, drawn once per seed",
+  "seeds": [
+    1000,
+    1099
+  ],
+  "runs": 12100,
+  "sha256": {
+    "per_seed.csv": "954e9dadcbe6886200c5b1e7a38cd5b36de0375147bd95e37d7bbb435eb0b7d2",
+    "summary.csv": "5683b3dda26862e165ddd105b1c8cfba55eaddcce329c6c5da13ffff05d9a26f",
+    "ablation_tests.csv": "05b478faf850acc2f8945f3aa65fcefcf9d5ae9180cffd95a66f3cbab05938c4",
+    "always_charge_tests.csv": "3ad9ebccaa386ec163a7e602f0a53ba7975eb8683ea295e73bebefecd929b21c"
+  }
+}

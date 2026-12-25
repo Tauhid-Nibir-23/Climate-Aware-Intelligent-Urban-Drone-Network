@@ -31,6 +31,8 @@ class WeatherScenario:
     headwind_mps: float
     description: str
     rain_penalty: float = 0.0
+    wind_model: str = "legacy"      # "legacy" or "ground_speed" (see src/physics.py)
+    wind_from_deg: float = 0.0      # Direction the wind blows from; used by "ground_speed" only
 
     @property
     def climate_multiplier(self) -> float:
@@ -41,7 +43,8 @@ class WeatherScenario:
         rain and gusty wind increase aerodynamic drag and rotor load.
         """
         temp_penalty = 0.015 * max(0.0, self.ambient_temp_c - 28.0)
-        wind_penalty = 0.030 * self.headwind_mps
+        # In "ground_speed" mode wind acts through flight time instead (src/physics.py).
+        wind_penalty = 0.030 * self.headwind_mps if self.wind_model == "legacy" else 0.0
         return round(1.0 + temp_penalty + wind_penalty + self.rain_penalty, 3)
 
 WEATHER_SCENARIOS = {
