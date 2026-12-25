@@ -66,14 +66,14 @@
     {
       "id": "LOC-DUMKI-HOSP",
       "name": "Dumki Upazila Health Complex (Govt Hospital)",
-      "lat": 22.453,
-      "lon": 90.385,
+      "lat": 22.4707125,
+      "lon": 90.3832656,
       "zone": "Dumki Regional",
       "type": "regional_hospital",
       "icon": "plus-sign",
       "color": "darkred",
-      "source": "Unchanged from data/dumki_nodes.json; not found on Google Maps, 26 Dec 2026",
-      "status": "pending"
+      "source": "Google Maps listing for Dumki Upazila Health Complex, Plus Code 7MJGF9CM+78J, accessed 26 Dec 2026",
+      "status": "verified"
     },
     {
       "id": "LOC-DUMKI-BAZAR",
@@ -120,8 +120,8 @@
       "type": "rural_clinic",
       "icon": "heart",
       "color": "pink",
-      "source": "Google Maps general listing for Pangashia, accessed 26 Dec 2026; not the health post",
-      "status": "pending"
+      "source": "Google Maps general listing for Pangashia, accessed 26 Dec 2026; stand-in for the health post, accepted by the author",
+      "status": "stand-in"
     },
     {
       "id": "LOC-ANGARIA",
