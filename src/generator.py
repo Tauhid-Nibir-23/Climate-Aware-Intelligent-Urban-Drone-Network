@@ -97,6 +97,7 @@ def generate_flood_relief_requests(
             package_weight_kg=weight,
             urgency_deadline_min=round(arrival_min + rng.uniform(45.0, 90.0), 2),
             category=category,
+            placed_time_min=round(raw_time_min, 2),
         )
         requests.append(req)
 

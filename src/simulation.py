@@ -200,6 +200,7 @@ class DroneDeliverySimulation:
             self.log_event("LATERAL_DISPATCH", drone.drone_id, f"Fetching {category} from {donor_id}", drone.battery.current_soc)
             yield self.env.timeout(out_time_min)
 
+            drone.total_energy_drawn_wh += min(outbound_wh, drone.battery.remaining_energy_wh)
             survived = drone.battery.discharge(outbound_wh)
             drone.total_energy_consumed_wh += outbound_wh
             drone.total_distance_km += dist_km
@@ -219,6 +220,7 @@ class DroneDeliverySimulation:
             ret_time_min, return_wh = self._leg(drone, donor_id, depot_id, self.inventory_manager.unit_weight_kg)
             yield self.env.timeout(ret_time_min)
 
+            drone.total_energy_drawn_wh += min(return_wh, drone.battery.remaining_energy_wh)
             survived = drone.battery.discharge(return_wh)
             drone.total_energy_consumed_wh += return_wh
             drone.total_distance_km += dist_km
@@ -257,6 +259,7 @@ class DroneDeliverySimulation:
         self.log_event("MISSION_DISPATCH", drone.drone_id, f"Departing to {dest_id} with {request.request_id}", drone.battery.current_soc)
         yield self.env.timeout(out_time_min)
 
+        drone.total_energy_drawn_wh += min(outbound_wh, drone.battery.remaining_energy_wh)
         survived = drone.battery.discharge(outbound_wh)
         drone.total_energy_consumed_wh += outbound_wh
         drone.total_distance_km += dist_km
@@ -303,6 +306,7 @@ class DroneDeliverySimulation:
                     detour_km = self.network.get_distance_km(dest_id, donor_id)
                     detour_min, detour_wh = self._leg(drone, dest_id, donor_id, 0.0)
                     yield self.env.timeout(detour_min)
+                    drone.total_energy_drawn_wh += min(detour_wh, drone.battery.remaining_energy_wh)
                     survived = drone.battery.discharge(detour_wh)
                     drone.total_energy_consumed_wh += detour_wh
                     drone.total_distance_km += detour_km
@@ -316,6 +320,7 @@ class DroneDeliverySimulation:
                 bh_dist_km = self.network.get_distance_km(donor_id, depot_id)
                 bh_time_min, bh_return_wh = self._leg(drone, donor_id, depot_id, bh_weight)
                 yield self.env.timeout(bh_time_min)
+                drone.total_energy_drawn_wh += min(bh_return_wh, drone.battery.remaining_energy_wh)
                 survived = drone.battery.discharge(bh_return_wh)
                 drone.total_energy_consumed_wh += bh_return_wh
                 drone.total_distance_km += bh_dist_km
@@ -336,6 +341,7 @@ class DroneDeliverySimulation:
             return_wh = self._actual_wh(return_wh, request.request_id)
 
             yield self.env.timeout(ret_time_min)
+            drone.total_energy_drawn_wh += min(return_wh, drone.battery.remaining_energy_wh)
             survived = drone.battery.discharge(return_wh)
             drone.total_energy_consumed_wh += return_wh
             drone.total_distance_km += dist_km

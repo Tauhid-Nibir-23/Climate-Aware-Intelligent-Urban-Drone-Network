@@ -1,0 +1,139 @@
+{
+  "depots": [
+    {
+      "id": "DEPOT-PSTU",
+      "name": "PSTU Central Drone Command & Charging Hub",
+      "subtitle": "Patuakhali Science and Technology University Main Campus",
+      "lat": 22.4647247,
+      "lon": 90.3827473,
+      "type": "central_hub",
+      "charging_bays": 2,
+      "icon": "plane",
+      "color": "red",
+      "source": "Google Maps listing \"PSTU\", accessed 26 Dec 2026",
+      "status": "verified"
+    }
+  ],
+  "delivery_nodes": [
+    {
+      "id": "LOC-PSTU-CSE",
+      "name": "PSTU Faculty of CSE & Engineering Complex",
+      "lat": 22.4651616,
+      "lon": 90.3827482,
+      "zone": "PSTU Campus",
+      "type": "academic_faculty",
+      "icon": "desktop",
+      "color": "blue",
+      "source": "Google Maps listing \"Faculty of CSE\", accessed 26 Dec 2026",
+      "status": "verified"
+    },
+    {
+      "id": "LOC-PSTU-MED",
+      "name": "PSTU Campus Medical Center & Emergency Post",
+      "lat": 22.4651209,
+      "lon": 90.382409,
+      "zone": "PSTU Campus",
+      "type": "campus_clinic",
+      "icon": "medkit",
+      "color": "green",
+      "source": "Google Maps listing \"Health Care Center, PSTU\", accessed 26 Dec 2026",
+      "status": "verified"
+    },
+    {
+      "id": "LOC-PSTU-HALLS",
+      "name": "PSTU Residential Halls (Keramat Ali & FMB)",
+      "lat": 22.465613,
+      "lon": 90.3894708,
+      "zone": "PSTU Campus",
+      "type": "residential_hall",
+      "icon": "home",
+      "color": "purple",
+      "source": "Google Maps listing \"M. Keramot Ali Hall\", accessed 26 Dec 2026",
+      "status": "verified"
+    },
+    {
+      "id": "LOC-PSTU-AGRI",
+      "name": "PSTU Agro-Research Farm & Botanical Garden",
+      "lat": 22.464993,
+      "lon": 90.3863732,
+      "zone": "PSTU Campus",
+      "type": "research_farm",
+      "icon": "leaf",
+      "color": "darkgreen",
+      "source": "Google Maps listing \"Germplasm Center\", accessed 26 Dec 2026; stand-in for the farm",
+      "status": "stand-in"
+    },
+    {
+      "id": "LOC-DUMKI-HOSP",
+      "name": "Dumki Upazila Health Complex (Govt Hospital)",
+      "lat": 22.453,
+      "lon": 90.385,
+      "zone": "Dumki Regional",
+      "type": "regional_hospital",
+      "icon": "plus-sign",
+      "color": "darkred",
+      "source": "Unchanged from data/dumki_nodes.json; not found on Google Maps, 26 Dec 2026",
+      "status": "pending"
+    },
+    {
+      "id": "LOC-DUMKI-BAZAR",
+      "name": "Dumki Central Bazar Logistics Point",
+      "lat": 22.4643125,
+      "lon": 90.3835625,
+      "zone": "Dumki Regional",
+      "type": "commercial_hub",
+      "icon": "shopping-cart",
+      "color": "orange",
+      "source": "Google Maps listing \"Dumki Bazar\", accessed 26 Dec 2026",
+      "status": "verified"
+    },
+    {
+      "id": "LOC-LEBUKHALI",
+      "name": "Lebukhali Payra Bridge Highway Hub",
+      "lat": 22.4645989,
+      "lon": 90.3411425,
+      "zone": "Dumki Regional",
+      "type": "transit_gateway",
+      "icon": "road",
+      "color": "darkblue",
+      "source": "Google Maps listing \"Payra Bridge\", accessed 26 Dec 2026",
+      "status": "verified"
+    },
+    {
+      "id": "LOC-MURADIA",
+      "name": "Muradia Union Parishad Community Center",
+      "lat": 22.4425139,
+      "lon": 90.4257094,
+      "zone": "Dumki Regional",
+      "type": "rural_council",
+      "icon": "briefcase",
+      "color": "cadetblue",
+      "source": "Google Maps listing \"Muradia Union Parishad\", accessed 26 Dec 2026",
+      "status": "verified"
+    },
+    {
+      "id": "LOC-PANGASHIA",
+      "name": "Pangashia Rural Primary Health Post",
+      "lat": 22.4455184,
+      "lon": 90.3251692,
+      "zone": "Dumki Regional",
+      "type": "rural_clinic",
+      "icon": "heart",
+      "color": "pink",
+      "source": "Google Maps general listing for Pangashia, accessed 26 Dec 2026; not the health post",
+      "status": "pending"
+    },
+    {
+      "id": "LOC-ANGARIA",
+      "name": "Angaria Union Council Post",
+      "lat": 22.4822438,
+      "lon": 90.3626246,
+      "zone": "Dumki Regional",
+      "type": "rural_council",
+      "icon": "flag",
+      "color": "gray",
+      "source": "Google Maps listing \"Angaria Union Parishad\", accessed 26 Dec 2026",
+      "status": "verified"
+    }
+  ]
+}

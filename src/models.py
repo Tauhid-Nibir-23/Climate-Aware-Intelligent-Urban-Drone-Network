@@ -38,6 +38,7 @@ class DeliveryRequest:
     failure_time_min: Optional[float] = None
     mission_status: str = "PENDING"  # PENDING, OUTBOUND, RETURNING, COMPLETED, OUTBOUND_FAILED, RETURN_FAILED
     category: str = "general"  # medicine, food, general
+    placed_time_min: Optional[float] = None  # When the customer ordered; earlier than arrival_time_min under outage batching
 
     @property
     def priority_rank(self) -> int:
@@ -122,6 +123,7 @@ class Drone:
     failed_missions: int = 0
     total_distance_km: float = 0.0
     total_energy_consumed_wh: float = 0.0
+    total_energy_drawn_wh: float = 0.0  # Capped at what the battery held, unlike total_energy_consumed_wh
     total_flight_time_min: float = 0.0
     total_charging_wait_min: float = 0.0
     current_request_id: Optional[str] = None
